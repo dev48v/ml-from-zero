@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MLFromZero &middot; Day 84 &mdash; The Kalman Filter</title>
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#9333ea; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); z-index:20; }
+  @media (min-width:768px){ header { position:sticky; top:0; } header .wrap { padding:16px 24px; } }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 8px; }
+  h1 { font-size:19px; line-height:1.5; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; line-height:1.4; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 8px; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .tblwrap { overflow-x:auto; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  table.num td.txt { text-align:left; }
+  tr.here td { background:#faf5ff; font-weight:700; }
+  tr.dim td { color:#64748b; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .pill.mid { background:#fef9c3; color:#854d0e; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; overflow-wrap:anywhere; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--accent); margin:0; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .chips button { font:inherit; font-size:12.5px; font-weight:600; padding:6px 11px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); cursor:pointer; }
+  .chips button[aria-pressed="true"] { background:#f3e8ff; border-color:#c084fc; }
+  .ctls { display:grid; grid-template-columns:minmax(0,1fr); gap:4px 24px; margin:0 0 8px; }
+  @media (min-width:768px){ .ctls { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .ctl { display:flex; gap:10px; align-items:center; min-width:0; }
+  .ctl label { font-size:13px; font-weight:700; flex:0 0 132px; }
+  .ctl input[type=range] { flex:1; min-width:60px; accent-color:var(--accent); }
+  .ctl output { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; flex:0 0 72px; text-align:right; }
+  .toggles { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; margin:0 0 8px; }
+  .toggles label { display:inline-flex; gap:6px; align-items:center; }
+  .toggles input { accent-color:var(--accent); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:#475569; margin:0 0 2px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .legend i { display:inline-block; width:16px; height:0; border-top:2px solid; }
+  .legend i.dot { width:6px; height:6px; border:0; border-radius:50%; }
+  .legend i.band { height:10px; border:0; }
+  .plot { position:relative; touch-action:pan-y; }
+  .plot svg { display:block; width:100%; }
+  .plot text { font-size:11px; fill:#64748b; font-family:inherit; }
+  .ptitle { font-size:12px; font-weight:700; color:#334155; margin:8px 0 0; }
+  #probe { font-size:12.5px; color:#334155; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:7px 10px; margin:8px 0 0; font-variant-numeric:tabular-nums; min-height:34px; line-height:1.5; }
+  .stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 0; }
+  @media (min-width:768px){ .stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  .stats div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .stats b { display:block; font-size:21px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .stats span { font-size:12px; color:#475569; line-height:1.4; display:block; }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+  footer a { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">MLFROMZERO &middot; DAY 84</p>
+    <h1>
+      The Kalman filter: predict, correct, repeat &mdash; and an error bar that is
+      worked out without ever looking at your data.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="card">
+    <h2>Track something you can only measure badly</h2>
+    <p>
+      <b>Synthetic data, seed <span data-m="seed">20260097</span>.</b> A target moves along a line and a sensor
+      reports its position once a second, wrong by about 10 m each time. The filter
+      sees only the grey dots. The black line is the truth, which I know because I
+      generated it. The sliders change what the filter <i>believes</i>, never the target.
+    </p>
+    <div class="chips" id="chips"></div>
+    <div class="ctls">
+      <div class="ctl"><label for="sQ">believed push (Q)</label>
+        <input id="sQ" type="range" min="0" max="80" value="40" /><output id="oQ"></output></div>
+      <div class="ctl"><label for="sR">believed noise (R)</label>
+        <input id="sR" type="range" min="0" max="40" value="20" /><output id="oR"></output></div>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="cMiss" /> readings missing, s 100&ndash;129</label>
+      <label><input type="checkbox" id="cTurn" /> target brakes, s 100&ndash;109</label>
+      <label><input type="checkbox" id="cSpike" /> one bad reading, s 100</label>
+      <label><input type="checkbox" id="cGate" /> refuse surprising readings</label>
+    </div>
+    <div class="legend">
+      <span><i style="border-color:#0f172a"></i>true position</span>
+      <span><i class="dot" style="background:#94a3b8"></i>reading</span>
+      <span><i style="border-color:#9333ea"></i>filter estimate</span>
+      <span><i class="band" style="background:#e9d5ff"></i>its own 95% band</span>
+      <span><i class="dot" style="background:#dc2626"></i>outside the band, or refused</span>
+    </div>
+    <p class="ptitle">Position, metres</p>
+    <div class="plot" id="pTrack"></div>
+    <p class="ptitle" id="errTitle">Error of the estimate, metres, against the band the filter claims</p>
+    <div class="plot" id="pErr"></div>
+    <p class="ptitle">Gain: the share of each surprise the filter believes</p>
+    <div class="plot" id="pGain"></div>
+    <div id="probe" aria-live="polite">Move over a chart, or drag on a phone, to read one second.</div>
+    <div class="stats" id="stats"></div>
+    <p class="note" id="verdict"></p>
+  </div>
+
+  <div class="card">
+    <h2>One track proves little, so here are 400</h2>
+    <p>
+      Every method scored on the same 400 synthetic test tracks, against the known
+      truth, after the first 40 seconds. The three baselines were tuned with the
+      truth in hand on 200 <i>other</i> tracks, so they get every advantage.
+      The filter was given the true noise levels and the true spread of starting points.
+    </p>
+    <div class="tblwrap"><table class="num" id="tScore"></table></div>
+    <p class="note">
+      The filter cuts the sensor's error from <span data-m="raw">9.95</span> m to <span data-m="kf">4.26</span> m, a factor of
+      <span data-m="better">2.34</span>. A tuned moving average only reaches <span data-m="ma">6.45</span> m. But look at the fourth row:
+      a tracker with two <i>fixed</i> gains, properly tuned, lands within <span data-m="tie">0.17%</span> of
+      the Kalman filter. Step 7 explains why, and what you still get for the extra work.
+    </p>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <p class="step">STEP 1 OF 11</p>
+    <h2>Averaging fights noise by living in the past</h2>
+    <p>
+      A sensor says where something is, and each reading is off by about 10 m. The
+      reflex is to average the last few readings, because errors in opposite
+      directions cancel. That works if the target stands still: in that case the
+      best average uses all <span data-m="stillW">200</span> readings and reaches <span data-m="stillMa">1.03</span> m, exactly what the Kalman
+      filter reaches. When the target moves, an average of old readings is an
+      answer about where it <i>was</i>, and a longer window is later still. So the
+      best window shrinks as the target gets livelier, and for the liveliest target in
+      the table it is <span data-m="wildW">1</span> reading, which means no averaging at all. What is missing is a
+      method that knows the target is moving and allows for it.
+    </p>
+    <div class="tblwrap"><table class="num" id="tLag"></table></div>
+    <p class="note">
+      Synthetic tracks, sensor noise 10 m throughout. &ldquo;Typical push&rdquo; is the standard
+      deviation of the random acceleration each second. Windows were picked from 16 sizes on
+      200 tuning tracks; errors are from 400 separate test tracks.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 2 OF 11</p>
+    <h2>Carry two numbers, and how unsure you are of each</h2>
+    <p>
+      The filter does not store old readings. It stores a <b>state</b>: its best
+      guess of the position and of the velocity right now. Next to them it stores
+      how uncertain each guess is, and how the two uncertainties are linked. Those
+      three numbers are the <b>covariance</b>, usually written P. Everything the
+      past readings had to say is packed into these five numbers, so the filter
+      costs the same on reading two hundred as on reading two. In the table, watch
+      the &plusmn; columns fall quickly and then stop falling: the target keeps being
+      pushed around, so there is a limit to how well it can be known.
+    </p>
+    <div class="tblwrap"><table class="num" id="tState"></table></div>
+    <p class="note">
+      The track from the Look tab. The link column is the correlation between the
+      position error and the velocity error. Step 5 is about that column.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 3 OF 11</p>
+    <h2>Predict: move the guess forward and admit you know less</h2>
+    <p>
+      One second passes and no reading has arrived yet. The new position guess is
+      the old one plus the velocity, and the velocity guess stays put. The
+      uncertainty has to grow for two reasons: the velocity was only roughly known,
+      and the target may have been pushed during that second. The size of that
+      unknown push is <b>Q</b>, the process noise, and here a typical push is
+      0.2 m/s&sup2;. Normally one prediction only widens the position from
+      &plusmn;<span data-m="sdPos">4.26</span> m to &plusmn;<span data-m="sdNext">4.70</span> m. If the sensor goes quiet for thirty
+      seconds the filter just keeps predicting, and it says it is unsure by
+      <span data-m="gapSd129">28.8</span> m when its real error is <span data-m="gap129">29.2</span> m.
+    </p>
+    <div class="tblwrap"><table class="num" id="tGrow"></table></div>
+    <p class="note">
+      400 synthetic tracks with readings 100 to 129 removed. &ldquo;Claims&rdquo; is the filter's own
+      standard deviation; &ldquo;real&rdquo; is the measured root-mean-square error against the truth.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 4 OF 11</p>
+    <h2>Correct: the gain is a ratio of two uncertainties</h2>
+    <p>
+      Now a reading arrives and disagrees with the prediction. The filter moves
+      part of the way toward it, and that part is the <b>gain</b>:
+      <code>K = P / (P + R)</code>, where P is how unsure the prediction is and
+      <b>R</b> is how noisy the sensor is, both as variances. An unsure prediction
+      gives a gain near 1, so believe the sensor. A confident prediction gives a
+      gain near 0, so mostly ignore it. If you read
+      <a href="day83-partial-pooling.html">Day 83</a>, this is the same formula as the shrinkage
+      weight there, <code>&tau;&sup2; / (&tau;&sup2; + &sigma;&sup2;/n)</code>: the prediction plays the
+      population and the reading plays the group. After the correction the
+      uncertainty is multiplied by <code>1 &minus; K</code>, so it always shrinks.
+    </p>
+    <div class="tblwrap"><table class="num" id="tGain"></table></div>
+    <p class="note">Sensor noise 10 m. Each row is one correction worked out by the page's own engine.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 5 OF 11</p>
+    <h2>It learns a speed that nobody measured</h2>
+    <p>
+      The sensor never reports velocity. You could subtract neighbouring readings,
+      but two readings each wrong by 10 m give a speed wrong by <span data-m="velDiff">14.0</span> m/s, and
+      the target's typical speed is only <span data-m="speed">2.93</span> m/s. The filter does better through the link between
+      the two uncertainties. If the guessed speed was too low, the predicted position
+      falls short too, so a reading ahead of the prediction is evidence about
+      speed as well as place. The second gain, <code>K<sub>v</sub> = P<sub>pv</sub> / (P + R)</code>,
+      turns that evidence into a velocity correction. It ends at <span data-m="velKf">0.62</span> m/s, against <span data-m="velBest">0.79</span> m/s for the
+      best plain difference I could find, which reaches back <span data-m="velSpan">31</span> seconds.
+    </p>
+    <div class="grid2">
+      <div class="tblwrap"><table class="num" id="tVel" style="min-width:0"></table></div>
+      <div class="tblwrap"><table class="num" id="tVelBy" style="min-width:0"></table></div>
+    </div>
+    <p class="note">Left: after the first 40 seconds, 400 synthetic tracks. Right: the filter's velocity, second by second.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 6 OF 11</p>
+    <h2>The gain and the error bar never look at the readings</h2>
+    <p>
+      Read the formulas again and notice what is absent. The gain uses P and R.
+      P is updated from P, Q and the gain. The reading itself appears only in the
+      line that moves the guess. So I fed the same filter real readings, another
+      target's readings, all zeros, and the readings multiplied by minus 1000. All
+      <span data-m="blind">1000</span> gain and covariance values came out bit for bit the same, including the
+      confident &plusmn;<span data-m="sdPos">4.26</span> m while the estimate itself was nonsense. The
+      filter's error bar is a statement about your <i>assumptions</i>, not about how
+      well it is doing. That is convenient, because you can compute it before
+      collecting any data, and it is the cause of everything that goes wrong in step 8.
+    </p>
+    <div class="tblwrap"><table class="num" id="tBlind"></table></div>
+    <p class="note">
+      This holds for the plain linear filter. It depends on <i>which</i> seconds have a reading, and it
+      stops being true as soon as you add a gate that refuses surprising readings (step 11).
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 7 OF 11</p>
+    <h2>Once it settles, it is a smoother with two fixed gains</h2>
+    <p>
+      Uncertainty grows in every prediction and shrinks in every correction, and soon the two balance.
+      From then on the gains are constants, here <span data-m="alpha">0.1812</span> for position and <span data-m="beta">0.0181</span> for velocity.
+      A tracker with constant gains is called an <b>alpha-beta tracker</b> by radar engineers and Holt's linear
+      smoothing by forecasters, and my tuning search, which knew nothing of this theory, picked <span data-m="tunedA">0.181</span> and <span data-m="tunedB">0.0195</span>.
+      That is why it ties on the scoreboard. The full filter earns its keep when the gain should <i>not</i> be constant:
+      over the first ten seconds its error is <span data-m="startKf">6.35</span> m against <span data-m="startAb">7.52</span> m, and over the ten readings after a thirty-second gap it is
+      <span data-m="afterKf">5.90</span> m against <span data-m="afterAb">13.79</span> m, because it raises its gain to <span data-m="gapK">0.90</span> for the first reading back.
+    </p>
+    <div class="tblwrap"><table class="num" id="tAll"></table></div>
+    <p class="note">
+      Root-mean-square error in metres after second 40; every baseline re-tuned for each row. For the gentle target the
+      fixed gains lose clearly (<span data-m="slowAb">2.84</span> m against <span data-m="slowKf">2.21</span> m), because 40 seconds is not long enough there for the ideal gains to stop changing.
+    </p>
+    <div class="grid2" style="margin-top:14px">
+      <div class="tblwrap"><table class="num" id="tSettle" style="min-width:0"></table></div>
+      <div class="tblwrap"><table class="num" id="tGap" style="min-width:0"></table></div>
+    </div>
+    <p class="note">
+      Left: one track, both started from the same guess; the last column is how far apart the two estimates
+      are. Right: error around the gap, 400 synthetic tracks. A family note:
+      <a href="day59-hidden-markov-models.html">Day 59's hidden Markov model</a> runs the same
+      predict-then-correct loop over a list of states, and this is its continuous-state cousin. In steady state
+      it also makes the same forecasts as an ARIMA(0,2,2) model from <a href="day61-arima-time-series.html">Day 61</a>.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 8 OF 11</p>
+    <h2>Wrong Q, wrong R, and a filter that is sure and wrong</h2>
+    <p>
+      Tell the filter the target is ten times calmer than it is. It trusts its own prediction too much, lags behind, and
+      ends with an error of <span data-m="sureRmse">11.24</span> m, worse than the raw sensor, while claiming &plusmn;<span data-m="sureSd">2.54</span> m. The truth is inside its 95% band only
+      <span data-m="sureCover">35%</span> of the time. The opposite mistake is much cheaper: ten times too lively gives <span data-m="looseRmse">6.21</span> m and claims
+      <span data-m="looseSd">6.84</span> m, so it is noisier but honest. Now shrink both beliefs to one tenth. The estimates do not change (<span data-m="bothRmse">4.26</span> m),
+      because the gain is a ratio, yet the claim drops to <span data-m="bothSd">0.43</span> m and coverage to <span data-m="bothCover">16%</span>: good estimates do not prove a good error bar.
+    </p>
+    <div class="tblwrap"><table class="num" id="tWrong"></table></div>
+    <p class="note">
+      <b>NEES</b> is the squared error measured in the filter's own claimed units; with two state
+      variables an honest filter averages 2 (measured: <span data-m="okNees">2.01</span>, with <span data-m="okTail">5.1%</span> of values above the
+      5% line). It needs the truth. <b>NIS</b> does the same for the surprise at each reading, should
+      average 1 (measured: <span data-m="okNis">0.99</span>), and needs no truth, so you can run it on real data. It is the weaker alarm: for the
+      overconfident filter NEES reads <span data-m="sureNees">93</span> and NIS only <span data-m="sureNis">2.29</span>.
+      In the last two rows the starting uncertainty is scaled along with Q and R.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 9 OF 11</p>
+    <h2>Where Q and R come from, and a trap when you test them</h2>
+    <p>
+      Nobody hands you Q and R, but you can fit them from readings alone by choosing the pair that makes the
+      surprises as likely as possible. I fitted <span data-m="fitN">200</span> tracks separately on their first 100 seconds and ran
+      each filter on the next 100. The typical fit is good: a push of <span data-m="fitSa">0.18</span> (true 0.2) and noise of
+      <span data-m="fitSz">9.98</span> m (true 10). But on <span data-m="fitLow">14</span> of the <span data-m="fitN">200</span> tracks the fitted push came out under a quarter of the
+      truth, and those few overconfident filters drag the overall error from <span data-m="fitTrue">4.30</span> m to <span data-m="fitEarly">6.74</span> m.
+      Fitting one pair on 20 tracks together fixes it (<span data-m="fitShared">4.32</span> m).
+    </p>
+    <div class="tblwrap"><table class="num" id="tFit"></table></div>
+    <p class="note">
+      All rows are scored on seconds 100 to 199 of the same <span data-m="fitN">200</span> synthetic tracks. The trap is the row marked hindsight: fit on all 200 seconds, score on
+      the same ones, and you get <span data-m="fitHind">4.25</span> m, slightly better than the <i>true</i> noise levels manage. That is not skill, the settings had already seen the answers.
+      And a variance estimate that collapses toward zero is the same thing Day 83 had to clamp.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 10 OF 11</p>
+    <h2>When the target does something the model does not know</h2>
+    <p>
+      The motion model says pushes are small and random. Now the target brakes hard for ten seconds and ends up going backwards.
+      The calm filter reads that as sensor noise for too long: it is off by up to <span data-m="turnPeak">54.1</span> m, over five times worse than the raw sensor,
+      and needs <span data-m="turnBack">24</span> seconds after the braking ends to get back under 5 m. Its claimed error bar never moves, for the reason in step 6.
+      A filter that expects pushes ten times bigger peaks at only <span data-m="jumpyPeak">9.9</span> m, but it pays <span data-m="jumpyCruise">6.23</span> m instead of <span data-m="turnCruise">4.27</span> m during all the ordinary time.
+      No single Q is best for both, which is why practical trackers often switch between models.
+    </p>
+    <div class="tblwrap"><table class="num" id="tTurn"></table></div>
+    <p class="note">
+      400 synthetic tracks cruising at 10 m/s, then braking at 2 m/s&sup2; from second 100 to 109. The raw sensor is off by about 10 m throughout.
+      Lost means more than 100 m off at the end. The two gated rows are the subject of step 11.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 11 OF 11</p>
+    <h2>A safety gate that fixes one bad reading and loses the target</h2>
+    <p>
+      One reading that is wrong by 100 m drags the calm filter <span data-m="spikeShift">18.1</span> m sideways, and the damage takes over ten seconds to fade.
+      The standard cure is a <b>gate</b>: refuse any reading so surprising that an honest one would be that far off only once in a thousand.
+      It caught the bad reading on <span data-m="spikeCaught">400</span> of 400 tracks and kept the error at <span data-m="spikeGated">4.95</span> m instead of <span data-m="spikeHit">18.9</span> m.
+      Then I put the same gate on the braking target. Real readings now look like bad ones, so the filter refuses them, falls further behind, and refuses the next.
+      It lost the target on <b><span data-m="gateLost">400</span> of 400</b> tracks.
+    </p>
+    <div class="tblwrap"><table class="num" id="tSpike"></table></div>
+    <p class="note">
+      One reading 100 m off at second 100, root-mean-square error over 400 synthetic tracks. The lost targets do not come back soon: left running
+      for 6,000 seconds on ten tracks, the gated filter accepted its next reading at second <span data-m="longFirst">1,114</span> at the earliest, and on <span data-m="longNever">1</span> track it never did.
+      The cheap repair is one more rule: after three refusals in a row, assume the filter is the one that is wrong, widen P, and listen again.
+      With it <span data-m="reopenLost">0</span> of 400 tracks are lost, though the peak error is still <span data-m="reopenPeak">54.5</span> m.
+    </p>
+    <h3>What this page does not cover</h3>
+    <p>
+      One dimension of motion, one sensor, evenly spaced readings, Gaussian noise, and a linear model.
+      Curved motion or angle-only sensors need the extended or unscented filter, and there the covariance does depend on the data.
+      I do not cover smoothing, where later readings improve earlier estimates, or matching several targets to several readings.
+      The scoreboard also favours the filter in one way: outside steps 10 and 11 the test tracks really do follow its motion model.
+    </p>
+  </div>
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <p class="step">STEP 1 OF 9</p>
+    <h2>Make a target whose truth you know</h2>
+    <p>
+      You cannot score a tracker without the true path, so generate one. The start, the pushes and the sensor each
+      get their own seeded random stream. Changing the sensor then cannot move the target, which keeps comparisons fair.
+      Every block below is printed from the code this page is running, not retyped.
+    </p>
+    <pre id="codeWorld"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 2 OF 9</p>
+    <h2>Predict</h2>
+    <p>
+      The textbook form is <code>x = F x</code> and <code>P = F P F&#7488; + Q</code>. With two state variables
+      it is shorter to write the three distinct covariance entries out by hand, and it is easier to see where each term comes from.
+    </p>
+    <pre id="codePredict"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 3 OF 9</p>
+    <h2>Correct</h2>
+    <p>
+      One division gives both gains. Look for <code>z</code>, the reading: it is used in <code>e</code>, and <code>e</code>
+      only touches the position and the velocity. No covariance line contains it.
+    </p>
+    <pre id="codeCorrect"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 4 OF 9</p>
+    <h2>The loop, with missing readings and a gate</h2>
+    <p>
+      A missing reading needs no special treatment: predict and skip the correction. The gate and its
+      three-refusals rule are optional extras, off by default.
+    </p>
+    <pre id="codeKalman"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 5 OF 9</p>
+    <h2>The rival with two fixed gains</h2>
+    <p>
+      This is all an alpha-beta tracker is. If your readings arrive on time and your noise levels do not change,
+      it may be all you need.
+    </p>
+    <pre id="codeAB"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 6 OF 9</p>
+    <h2>Find the settled gains, by iteration and by formula</h2>
+    <p>
+      Run the covariance alone until it stops moving, or use Kalata's closed form, which needs only the ratio of push to noise.
+      The self-check compares the two.
+    </p>
+    <pre id="codeSteady"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 7 OF 9</p>
+    <h2>Test the error bar, not just the error</h2>
+    <p>
+      Divide the squared error by the covariance the filter claimed. Average it over many steps and compare with 2, the number of
+      state variables. Far above 2 means overconfident, well below means too cautious.
+    </p>
+    <pre id="codeNees"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 8 OF 9</p>
+    <h2>Fit Q and R from readings alone</h2>
+    <p>
+      Only the ratio of the two has to be searched. The overall scale then has a formula, because scaling both leaves the gain unchanged.
+      Pass several tracks at once if you have them: step 9 of the Understand tab shows what happens with one short one.
+    </p>
+    <pre id="codeFit"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 9 OF 9</p>
+    <h2>The short covariance update and the Joseph form</h2>
+    <p>
+      Textbooks warn that <code>(I &minus; K H) P</code> is fragile under rounding and recommend the longer Joseph form.
+      I wanted to see it fail before repeating the advice. On this page's own numbers I cannot: both forms agree, even in 32-bit floats.
+      I had to go to a precise sensor (0.1 m), a vague start (&plusmn;1 km), no pushes and 32-bit arithmetic. There the short form produces a covariance
+      that is not a valid one on the very first correction, and after 200 readings it claims &plusmn;<span data-m="shortSd">12.23</span> mm where the right
+      answer is &plusmn;<span data-m="exactSd">14.09</span> mm, a variance <span data-m="shortLoss">25%</span> too small. The Joseph form gives &plusmn;<span data-m="josephSd">14.09</span> mm in the same 32 bits. In ordinary 64-bit numbers both are fine.
+    </p>
+    <div class="tblwrap"><table class="num" id="tRound"></table></div>
+    <pre id="codeRound" style="margin-top:14px"></pre>
+  </div>
+  <div class="card">
+    <h2>Self-check</h2>
+    <p class="note" style="margin:0 0 10px">
+      Running in your browser now, against the same engine as every table above.
+    </p>
+    <div id="selftest"><p class="note">Running&hellip;</p></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap" style="padding-top:0;padding-bottom:0">
+    <p style="margin:0">
+      MLFromZero &middot; Day 84 &middot; The Kalman filter. All data on this page is synthetic and seeded.
+      Previous: <a href="day83-partial-pooling.html">Day 83, partial pooling</a>.
+    </p>
+  </div>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// THE KALMAN FILTER, ONE DIMENSION OF MOTION
+//
+// The hidden state is [position, velocity]. Only the position is ever
+// measured, once a second, with noise. Every second the filter does two
+// things:
+//
+//   PREDICT   x = F x           P = F P F' + Q     (uncertainty grows)
+//   CORRECT   K = P H' / S      x = x + K (z - H x)
+//             S = H P H' + R    P = (I - K H) P    (uncertainty shrinks)
+//
+// The tracks are synthetic and seeded, so the true position and velocity
+// are known at every step and every method is scored against them.
+// Every random number comes from a seed, and nothing reads the clock.
+// ======================================================================
+const ENGINE = (() => {
+
+  // -------------------------------------------------------- seeded noise
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // Box-Muller: two uniforms in, one standard normal out.
+  function gauss(r) {
+    return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  }
+
+  // ---------------------------------------------------- the default world
+  const DT = 1;          // seconds between readings
+  const T = 200;         // readings per track
+  const SA = 0.2;        // true random acceleration, m/s^2 (standard deviation)
+  const SZ = 10;         // true measurement noise, m (standard deviation)
+  const SP0 = 50;        // spread of the starting position, m
+  const SV0 = 2;         // spread of the starting velocity, m/s
+  const WARM = 40;       // steps ignored when scoring the settled part
+  const SEED = 20260097;
+
+  // Three separate streams - start, pushes, sensor - so that changing the
+  // sensor cannot move the target.
+  // opt.push(t) adds a known scripted acceleration that NO filter is told about.
+  function world(opt) {
+    opt = opt || {};
+    const n = opt.T || T, sa = opt.sa === undefined ? SA : opt.sa;
+    const sz = opt.sz === undefined ? SZ : opt.sz;
+    const sp0 = opt.sp0 === undefined ? SP0 : opt.sp0;
+    const sv0 = opt.sv0 === undefined ? SV0 : opt.sv0;
+    const seed = opt.seed === undefined ? SEED : opt.seed;
+    const r0 = rng(seed), rw = rng(seed ^ 0x51ed270b), rz = rng(seed ^ 0x2545f491);
+    let p = sp0 * gauss(r0), v = (opt.v0 === undefined ? 0 : opt.v0) + sv0 * gauss(r0);
+    const pos = [], vel = [], z = [];
+    for (let t = 0; t < n; t++) {
+      if (t > 0) {
+        const a = sa * gauss(rw) + (opt.push ? opt.push(t) : 0);
+        p += DT * v + 0.5 * DT * DT * a;
+        v += DT * a;
+      }
+      const e = sz * gauss(rz);
+      pos.push(p); vel.push(v);
+      z.push(opt.miss && opt.miss(t) ? null : p + e + (opt.bump ? opt.bump(t) : 0));
+    }
+    return { pos, vel, z, n };
+  }
+
+  // ------------------------------------------------------- THE PREDICT STEP
+  // The state moves on by its own velocity. The covariance is pushed
+  // through the same motion, and then Q is added: an unknown push of
+  // standard deviation sa moves position by dt^2/2 and velocity by dt.
+  function predict(s, sa) {
+    const q = sa * sa, dt = DT;
+    return {
+      p: s.p + dt * s.v,
+      v: s.v,
+      pp: s.pp + 2 * dt * s.pv + dt * dt * s.vv + q * dt * dt * dt * dt / 4,
+      pv: s.pv + dt * s.vv + q * dt * dt * dt / 2,
+      vv: s.vv + q * dt * dt
+    };
+  }
+
+  // ------------------------------------------------------- THE CORRECT STEP
+  // kp is a ratio of two uncertainties: how unsure the prediction is,
+  // over how unsure the prediction and the sensor are together. kv uses
+  // the covariance between position and velocity, and that covariance is
+  // the only reason a position reading can teach the filter a speed.
+  function correct(s, z, sz) {
+    const R = sz * sz, S = s.pp + R;
+    const kp = s.pp / S, kv = s.pv / S, e = z - s.p;
+    return {
+      p: s.p + kp * e,
+      v: s.v + kv * e,
+      pp: (1 - kp) * s.pp,
+      pv: (1 - kp) * s.pv,
+      vv: s.vv - kv * s.pv,
+      kp, kv, e, S
+    };
+  }
+
+  // -------------------------------------------------------- THE WHOLE FILTER
+  // z[t] === null means the reading never arrived: predict, do not correct.
+  // gate, if given, is the largest squared normalised surprise accepted.
+  // reopen, if given, is how many rejections in a row mean "I am the one
+  // who is lost": forget the certainty, keep the estimate, start listening.
+  function kalman(z, opt) {
+    opt = opt || {};
+    const sa = opt.sa === undefined ? SA : opt.sa, sz = opt.sz === undefined ? SZ : opt.sz;
+    const sp0 = opt.sp0 === undefined ? SP0 : opt.sp0, sv0 = opt.sv0 === undefined ? SV0 : opt.sv0;
+    if (!(sz > 0)) throw new Error("measurement noise must be positive");
+    if (!(sa >= 0)) throw new Error("process noise must be non-negative");
+    let s = { p: 0, v: opt.v0 || 0, pp: sp0 * sp0, pv: 0, vv: sv0 * sv0 };
+    const out = [];
+    let refused = 0;
+    for (let t = 0; t < z.length; t++) {
+      if (t > 0) s = predict(s, sa);
+      if (opt.reopen && refused >= opt.reopen) {
+        s = { p: s.p, v: s.v, pp: s.pp + sp0 * sp0, pv: 0, vv: s.vv + 100 };
+        refused = 0;
+      }
+      const prior = s;
+      let c = null, used = false, nis = null;
+      if (z[t] !== null) {
+        if (!Number.isFinite(z[t])) throw new Error("a reading must be a finite number, or null if missing");
+        c = correct(s, z[t], sz);
+        nis = c.e * c.e / c.S;
+        if (!opt.gate || nis <= opt.gate) {
+          used = true; refused = 0;
+          s = { p: c.p, v: c.v, pp: c.pp, pv: c.pv, vv: c.vv };
+        } else refused++;
+      }
+      out.push({ p: s.p, v: s.v, pp: s.pp, pv: s.pv, vv: s.vv, prior,
+                 kp: used ? c.kp : 0, kv: used ? c.kv : 0, e: c ? c.e : null, S: c ? c.S : null, nis, used });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ honesty meter
+  // NEES: squared error measured in units of the filter's OWN stated
+  // covariance. Two state variables, so an honest filter averages 2.
+  function nees(o, pos, vel) {
+    const a = pos - o.p, b = vel - o.v, det = o.pp * o.vv - o.pv * o.pv;
+    return (o.vv * a * a - 2 * o.pv * a * b + o.pp * b * b) / det;
+  }
+
+  // ------------------------------------------------- where the gain settles
+  // Iterate the covariance alone. No readings appear anywhere in here.
+  function steady(sa, sz, tol) {
+    let s = { p: 0, v: 0, pp: sz * sz, pv: 0, vv: sz * sz };
+    for (let i = 1; i < 200000; i++) {
+      const c = correct(predict(s, sa), 0, sz);
+      const d = Math.abs(c.pp - s.pp) + Math.abs(c.pv - s.pv) + Math.abs(c.vv - s.vv);
+      s = { p: 0, v: 0, pp: c.pp, pv: c.pv, vv: c.vv };
+      if (d < (tol || 1e-15) * sz * sz) return { ...s, kp: c.kp, kv: c.kv, steps: i };
+    }
+    throw new Error("did not settle");
+  }
+
+  // Kalata's closed form for the same two gains. lambda is the only thing
+  // that matters: how far a typical push moves the target, over the noise.
+  function alphaBetaGains(sa, sz) {
+    const lam = sa * DT * DT / sz;
+    const r = (4 + lam - Math.sqrt(8 * lam + lam * lam)) / 4;
+    const alpha = 1 - r * r;
+    return { lam, alpha, beta: 2 * (2 - alpha) - 4 * Math.sqrt(1 - alpha) };
+  }
+
+  // ---------------------------------------------------------- the baselines
+  // Each takes the readings and returns one position per second. All of
+  // them carry on sensibly when a reading is missing.
+  function rawReadings(z) {
+    const out = new Float64Array(z.length);
+    let last = 0;
+    for (let t = 0; t < z.length; t++) { if (z[t] !== null) last = z[t]; out[t] = last; }
+    return out;
+  }
+  function movingAverage(z, w) {
+    const out = new Float64Array(z.length), kept = [];
+    let sum = 0;
+    for (let t = 0; t < z.length; t++) {
+      if (z[t] !== null) { kept.push(z[t]); sum += z[t]; if (kept.length > w) sum -= kept[kept.length - 1 - w]; }
+      out[t] = kept.length ? sum / Math.min(w, kept.length) : 0;
+    }
+    return out;
+  }
+  function expSmooth(z, a) {
+    const out = new Float64Array(z.length);
+    let level = 0, seen = false;
+    for (let t = 0; t < z.length; t++) {
+      if (z[t] !== null) { level = seen ? level + a * (z[t] - level) : z[t]; seen = true; }
+      out[t] = level;
+    }
+    return out;
+  }
+  // Level plus trend with two FIXED gains. Statisticians call it Holt's
+  // linear method, radar engineers call it the alpha-beta tracker.
+  function alphaBeta(z, alpha, beta, start) {
+    const out = new Float64Array(z.length);
+    let p = start ? start.p : 0, v = start ? start.v : 0, seen = !!start;
+    for (let t = 0; t < z.length; t++) {
+      if (t > 0) p += DT * v;
+      if (z[t] !== null) {
+        if (!seen) { p = z[t]; seen = true; }
+        else { const e = z[t] - p; p += alpha * e; v += beta * e / DT; }
+      }
+      out[t] = p;
+    }
+    return out;
+  }
+
+  // ------------------------------------------- fitting the two noises
+  // Every correction announces how surprised it expected to be (S) and how
+  // surprised it was (e). Good noise settings make those agree, so the
+  // likelihood of the surprises scores a setting WITHOUT the truth. Only
+  // the ratio sa/sz has to be searched: the overall scale has a formula.
+  function fitNoise(tracks) {
+    const score = (g) => {
+      const ratio = Math.pow(10, g);
+      let n = 0, q = 0, logs = 0;
+      for (const z of tracks) {
+        let seen = 0;
+        let s = { p: 0, v: 0, pp: 1e6, pv: 0, vv: 1e4 };
+        for (let t = 0; t < z.length; t++) {
+          if (t > 0) s = predict(s, ratio);
+          if (z[t] === null) continue;
+          s = correct(s, z[t], 1);
+          if (seen++ >= 2) { n++; q += s.e * s.e / s.S; logs += Math.log(s.S); }   // two readings to find its feet
+        }
+      }
+      const scale = q / n;
+      return { g, ll: -0.5 * (n * Math.log(scale) + logs), sz: Math.sqrt(scale), sa: Math.sqrt(scale) * ratio };
+    };
+    let best = score(-4);
+    for (let i = 1; i <= 24; i++) { const c = score(-4 + i / 6); if (c.ll > best.ll) best = c; }
+    const mid = best.g;
+    for (let i = -5; i <= 5; i++) { const c = score(mid + i / 36); if (c.ll > best.ll) best = c; }
+    return best;
+  }
+
+  // ------------------------------------ the covariance update, two ways
+  // Only the covariance, all four entries stored, and every single
+  // operation passed through rnd(). rnd = x => x is ordinary double
+  // precision; rnd = Math.fround is the 32-bit float of a small device.
+  function covariance(form, cfg, rnd) {
+    const r = rnd, R = r(cfg.sz * cfg.sz), q = r(cfg.sa * cfg.sa);
+    let a = r(cfg.sp0 * cfg.sp0), b = 0, c = 0, d = r(cfg.sv0 * cfg.sv0);
+    let firstBad = -1;
+    for (let t = 0; t < cfg.n; t++) {
+      if (t > 0) {                                   // P = F P F' + Q, dt = 1
+        const m1 = r(a + c), m2 = r(b + d), c2 = r(c + d);
+        a = r(r(m1 + m2) + r(q / 4)); b = r(m2 + r(q / 2)); c = r(c2 + r(q / 2)); d = r(d + q);
+      }
+      const S = r(a + R), k1 = r(a / S), k2 = r(c / S), g = r(1 - k1);
+      const m11 = r(g * a), m12 = r(g * b), m21 = r(c - r(k2 * a)), m22 = r(d - r(k2 * b));
+      if (form === "simple") { a = m11; b = m12; c = m21; d = m22; }   // (I - K H) P
+      else {                                         // (I - KH) P (I - KH)' + K R K'
+        a = r(r(m11 * g) + r(r(k1 * R) * k1));
+        b = r(r(m12 - r(m11 * k2)) + r(r(k1 * R) * k2));
+        c = r(r(m21 * g) + r(r(k2 * R) * k1));
+        d = r(r(m22 - r(m21 * k2)) + r(r(k2 * R) * k2));
+      }
+      const off = (b + c) / 2;
+      if (firstBad < 0 && !(a > 0 && d > 0 && a * d - off * off > 0)) firstBad = t;
+    }
+    return { a, b, c, d, firstBad };
+  }
+
+  // ======================================================================
+  // THE MEASUREMENTS. Everything below only runs the code above, many
+  // times, on seeded tracks. Tuning tracks and test tracks never overlap.
+  // ======================================================================
+  const TUNE = 1000, TEST = 5000001, GAPS = 7000001, TURNS = 9000001;
+  const GATE = 10.828;                 // one honest reading in a thousand is this surprising
+  const memo = {};
+  const once = (k, f) => (memo[k] === undefined ? (memo[k] = f()) : memo[k]);
+  const make = (N, base, opt) => Array.from({ length: N }, (_, i) => world({ ...opt, seed: base + i * 7919 }));
+  const tracks = (N, base, opt) => (opt && (opt.push || opt.miss || opt.bump) ? make(N, base, opt)
+    : once("tracks" + N + "|" + base + JSON.stringify(opt || {}), () => make(N, base, opt)));
+
+  function rmsError(ws, runs, lo, hi) {
+    let s = 0, n = 0;
+    ws.forEach((w, i) => { for (let t = lo; t < hi; t++) { const r = runs[i][t], e = (typeof r === "number" ? r : r.p) - w.pos[t]; s += e * e; n++; } });
+    return Math.sqrt(s / n);
+  }
+
+  // the same thing for a baseline, kept lean because tuning calls it often
+  function tuneError(ws, f) {
+    let s = 0;
+    for (const w of ws) {
+      const out = f(w.z), pos = w.pos;
+      for (let t = WARM; t < T; t++) { const e = out[t] - pos[t]; s += e * e; }
+    }
+    return s;
+  }
+
+  function bestOf(list, score) {
+    let best = null;
+    for (const x of list) { const s = score(x); if (best === null || s < best.s) best = { x, s }; }
+    return best.x;
+  }
+
+  // Tune every baseline against the TRUTH on 200 tracks, then score all of
+  // them on 400 different tracks. The filter is given the true noise.
+  function labScore(sa, sv0) {
+    return once("score" + sa + "|" + sv0, () => {
+      const tr = tracks(200, TUNE, { sa, sv0 }), te = tracks(400, TEST, { sa, sv0 });
+      const windows = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 30, 50, 100, 200];
+      const w = bestOf(windows, (x) => tuneError(tr, (z) => movingAverage(z, x)));
+      const coarse = Array.from({ length: 20 }, (_, i) => (i + 1) / 20);
+      const c1 = bestOf(coarse, (x) => tuneError(tr, (z) => expSmooth(z, x)));
+      const fine = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((i) => Math.round(100 * c1 + i) / 100).filter((x) => x > 0 && x <= 1);
+      const s = bestOf(fine, (x) => tuneError(tr, (z) => expSmooth(z, x)));
+      const pairs = [], some = tr.slice(0, 40);
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 13; j++)
+        pairs.push([0.02 * Math.pow(1.4, i), 0.0001 * Math.pow(2, j)]);
+      const c2 = bestOf(pairs, ([a, b]) => tuneError(some, (z) => alphaBeta(z, a, b)));
+      const near = [];
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++)
+        near.push([Math.min(1, c2[0] * Math.pow(1.08, i)), c2[1] * Math.pow(1.15, j)]);
+      const h = bestOf(near, ([a, b]) => tuneError(tr, (z) => alphaBeta(z, a, b)));
+      const runs = {
+        raw: te.map((k) => rawReadings(k.z)), ma: te.map((k) => movingAverage(k.z, w)),
+        ses: te.map((k) => expSmooth(k.z, s)), ab: te.map((k) => alphaBeta(k.z, h[0], h[1])),
+        kf: te.map((k) => kalman(k.z, { sa, sv0 }))
+      };
+      const out = { sa, sv0, window: w, alpha: s, ab: h, settled: {}, start: {} };
+      for (const k of Object.keys(runs)) {
+        out.settled[k] = rmsError(te, runs[k], WARM, T);
+        out.start[k] = rmsError(te, runs[k], 0, 10);
+      }
+      return out;
+    });
+  }
+
+  function labVelocity() {
+    return once("vel", () => {
+      const ws = tracks(400, TEST), sum = { kf: 0, diff1: 0, diffBest: 0, speed: 0 };
+      const spans = Array.from({ length: 40 }, (_, i) => i + 1), tr = tracks(200, TUNE);
+      const span = bestOf(spans, (k) => {
+        let s = 0;
+        for (const w of tr) for (let t = WARM; t < T; t++) s += ((w.z[t] - w.z[t - k]) / k - w.vel[t]) ** 2;
+        return s;
+      });
+      const by = [1, 2, 3, 5, 10, 20, 40, 100].map((t) => ({ t, s: 0, stated: 0 }));
+      let n = 0;
+      for (const w of ws) {
+        const o = kalman(w.z);
+        for (let t = WARM; t < T; t++) {
+          const v = w.vel[t]; n++;
+          sum.kf += (o[t].v - v) ** 2; sum.speed += v * v;
+          sum.diff1 += (w.z[t] - w.z[t - 1] - v) ** 2;
+          sum.diffBest += ((w.z[t] - w.z[t - span]) / span - v) ** 2;
+        }
+        for (const b of by) { b.s += (o[b.t].v - w.vel[b.t]) ** 2; b.stated = Math.sqrt(o[b.t].vv); }
+      }
+      const r = { span };
+      for (const k of Object.keys(sum)) r[k] = Math.sqrt(sum[k] / n);
+      r.by = by.map((b) => ({ t: b.t, rmse: Math.sqrt(b.s / ws.length), stated: b.stated }));
+      return r;
+    });
+  }
+
+  // Feed the same filter wildly different readings and compare every gain
+  // and every covariance entry with ===, not with a tolerance.
+  function labBlind() {
+    return once("blind", () => {
+      const w = world(), base = kalman(w.z), other = world({ seed: SEED + 1 });
+      const feeds = [
+        ["the real readings", w.z], ["a different track", other.z],
+        ["all zeros", w.z.map(() => 0)], ["the readings times minus 1000", w.z.map((v) => -1000 * v)]
+      ];
+      return feeds.map(([name, z]) => {
+        const o = kalman(z);
+        let same = 0, all = 0;
+        o.forEach((x, t) => { for (const k of ["pp", "pv", "vv", "kp", "kv"]) { all++; if (x[k] === base[t][k]) same++; } });
+        return { name, final: o[T - 1].p, truth: w.pos[T - 1], stated: Math.sqrt(o[T - 1].pp), same, all };
+      });
+    });
+  }
+
+  // The filter believes fa times the true push and fz times the true noise.
+  function labWrong(fa, fz) {
+    return once("wrong" + fa + "|" + fz, () => {
+      const ws = tracks(400, TEST);
+      let e2 = 0, n = 0, ne = 0, ni = 0, inside = 0, stated = 0, tail = 0;
+      for (const w of ws) {
+        const o = kalman(w.z, { sa: SA * fa, sz: SZ * fz, sp0: SP0 * (fa === fz ? fa : 1), sv0: SV0 * (fa === fz ? fa : 1) });
+        for (let t = WARM; t < T; t++) {
+          const e = o[t].p - w.pos[t], sd = Math.sqrt(o[t].pp);
+          e2 += e * e; n++; stated += o[t].pp; ni += o[t].nis;
+          const x = nees(o[t], w.pos[t], w.vel[t]);
+          ne += x; if (x > 5.991464547) tail++;
+          if (Math.abs(e) <= 1.96 * sd) inside++;
+        }
+      }
+      return { fa, fz, rmse: Math.sqrt(e2 / n), stated: Math.sqrt(stated / n), nees: ne / n, nis: ni / n, cover: inside / n, tail: tail / n };
+    });
+  }
+
+  function labGap() {
+    return once("gap", () => {
+      const ws = tracks(400, GAPS, { miss: (t) => t >= 100 && t < 130 });
+      const h = labScore(SA, SV0).ab;
+      const K = ws.map((w) => kalman(w.z)), A = ws.map((w) => alphaBeta(w.z, h[0], h[1]));
+      const rows = [99, 105, 110, 120, 129, 130, 131, 133, 136, 140, 150].map((t) => ({
+        t, kf: rmsError(ws, K, t, t + 1), ab: rmsError(ws, A, t, t + 1), stated: Math.sqrt(K[0][t].pp), kp: K[0][t].kp
+      }));
+      return { rows, afterKf: rmsError(ws, K, 130, 140), afterAb: rmsError(ws, A, 130, 140) };
+    });
+  }
+
+  function labFit() {
+    return once("fit", () => {
+      const ws = tracks(200, TEST);
+      const early = ws.map((w) => fitNoise([w.z.slice(0, 100)]));
+      const hind = ws.map((w) => fitNoise([w.z]));
+      const pooled = fitNoise(tracks(20, TUNE).map((w) => w.z.slice(0, 100)));
+      const run = (pick) => {
+        const R = ws.map((w, i) => kalman(w.z, pick(i)));
+        let ne = 0, n = 0;
+        ws.forEach((w, i) => { for (let t = 100; t < T; t++) { ne += nees(R[i][t], w.pos[t], w.vel[t]); n++; } });
+        return { rmse: rmsError(ws, R, 100, T), nees: ne / n };
+      };
+      const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+      return {
+        N: ws.length, pooled,
+        medSa: med(early.map((f) => f.sa)), medSz: med(early.map((f) => f.sz)),
+        low: early.filter((f) => f.sa < SA / 4).length, min: Math.min(...early.map((f) => f.sa)),
+        truth: run(() => ({})), hind: run((i) => ({ sa: hind[i].sa, sz: hind[i].sz })),
+        early: run((i) => ({ sa: early[i].sa, sz: early[i].sz })),
+        floor: run((i) => ({ sa: Math.max(early[i].sa, SA / 2), sz: early[i].sz })),
+        shared: run(() => ({ sa: pooled.sa, sz: pooled.sz }))
+      };
+    });
+  }
+
+  // Cruising at 10 m/s, then braking at 2 m/s^2 for ten seconds: the target
+  // ends up going backwards at 10 m/s. Nobody tells the filter.
+  const TURN = { v0: 10, push: (t) => (t >= 100 && t < 110 ? -2 : 0) };
+  function labTurn() {
+    return once("turn", () => {
+      const ws = tracks(400, TURNS, TURN);
+      const kinds = [
+        ["cruise", {}], ["quick", { sa: 1 }], ["jumpy", { sa: 2 }],
+        ["gated", { gate: GATE }], ["reopen", { gate: GATE, reopen: 3 }]
+      ];
+      const out = { raw: rmsError(ws, ws.map((w) => rawReadings(w.z)), WARM, T) };
+      for (const [name, opt] of kinds) {
+        const R = ws.map((w) => kalman(w.z, { v0: 10, ...opt }));
+        let peak = 0, when = 0, back = -1;
+        for (let t = 100; t < T; t++) {
+          const e = rmsError(ws, R, t, t + 1);
+          if (e > peak) { peak = e; when = t; back = -1; }
+          if (back < 0 && e < 5) back = t;
+        }
+        out[name] = {
+          cruise: rmsError(ws, R, WARM, 100), peak, when, back, end: rmsError(ws, R, T - 10, T),
+          lost: R.filter((o, i) => Math.abs(o[T - 1].p - ws[i].pos[T - 1]) > 100).length,
+          refused: R.reduce((s, o) => s + o.filter((x) => x.nis !== null && !x.used).length, 0) / ws.length,
+          nis: [99, 103, 106, 110, 115, 120, 130].map((t) => R.reduce((s, o) => s + o[t].nis, 0) / ws.length)
+        };
+      }
+      return out;
+    });
+  }
+
+  // The gated filter that lost its target, left running for 6,000 seconds.
+  function labLong() {
+    return once("long", () => {
+      const ws = tracks(10, TURNS, { ...TURN, T: 6000 });
+      const again = ws.map((w) => kalman(w.z, { v0: 10, gate: GATE }).findIndex((o, t) => t >= 150 && o.used));
+      return { N: ws.length, first: Math.min(...again.filter((t) => t > 0)), never: again.filter((t) => t < 0).length };
+    });
+  }
+
+  // One reading, at second 100, is wrong by 100 m.
+  function labSpike() {
+    return once("spike", () => {
+      const clean = tracks(400, TURNS), bad = tracks(400, TURNS, { bump: (t) => (t === 100 ? 100 : 0) });
+      const A = clean.map((w) => kalman(w.z)), B = bad.map((w) => kalman(w.z));
+      const G = bad.map((w) => kalman(w.z, { gate: GATE })), C = clean.map((w) => kalman(w.z, { gate: GATE }));
+      const rows = [99, 100, 101, 103, 105, 110, 115, 120, 130].map((t) => ({
+        t, clean: rmsError(bad, A, t, t + 1), hit: rmsError(bad, B, t, t + 1), gated: rmsError(bad, G, t, t + 1),
+        shift: B[0][t].p - A[0][t].p
+      }));
+      return {
+        rows, caught: G.filter((o) => !o[100].used).length,
+        falseRate: C.reduce((s, o) => s + o.filter((x) => !x.used).length, 0) / (400 * T),
+        cleanRmse: rmsError(clean, A, WARM, T), cleanGated: rmsError(clean, C, WARM, T)
+      };
+    });
+  }
+
+  // How far apart the full filter and the fixed-gain tracker are, second by
+  // second, when both start from the same guess.
+  function labSettle() {
+    return once("settle", () => {
+      const w = world(), o = kalman(w.z), g = alphaBetaGains(SA, SZ);
+      const b = alphaBeta(w.z, g.alpha, g.beta, { p: 0, v: 0 });
+      return [0, 5, 10, 20, 40, 80, 120, 160, 199].map((t) => ({
+        t, kp: o[t].kp, kv: o[t].kv, gap: Math.abs(o[t].p - b[t])
+      }));
+    });
+  }
+
+  const EASY = { sz: SZ, sa: SA, sp0: SP0, sv0: SV0, n: T };
+  const HARD = { sz: 0.1, sa: 0, sp0: 1000, sv0: 100, n: T };
+  function labRounding() {
+    return once("round", () => {
+      const rows = [];
+      for (const [name, cfg] of [["this page", EASY], ["precise sensor", HARD]])
+        for (const [bits, rnd] of [[64, (x) => x], [32, Math.fround]])
+          for (const form of ["simple", "joseph"]) rows.push({ name, bits, form, ...covariance(form, cfg, rnd) });
+      return rows;
+    });
+  }
+
+  // Every number quoted in the text of this page, formatted from the
+  // measurements above. The self-check compares the text with this.
+  function facts() {
+    return once("facts", () => {
+      const f = (x, d) => x.toFixed(d), pct = (x, d) => (100 * x).toFixed(d || 0) + "%";
+      const m = labScore(SA, SV0), still = labScore(0, 0), slow = labScore(0.01, 2), wild = labScore(5, 2);
+      const v = labVelocity(), g = labGap(), fit = labFit(), turn = labTurn(), sp = labSpike();
+      const st = steady(SA, SZ), k = alphaBetaGains(SA, SZ), set = labSettle(), round = labRounding(), long = labLong();
+      const ok = labWrong(1, 1), sure = labWrong(0.1, 1), loose = labWrong(10, 1), tiny = labWrong(0.01, 1), both = labWrong(0.1, 0.1);
+      const row = (rows, t) => rows.find((r) => r.t === t);
+      const next = predict({ p: 0, v: 0, pp: st.pp, pv: st.pv, vv: st.vv }, SA);
+      return {
+        seed: String(SEED), raw: f(m.settled.raw, 2), kf: f(m.settled.kf, 2), ma: f(m.settled.ma, 2),
+        ses: f(m.settled.ses, 2), ab: f(m.settled.ab, 2), window: String(m.window), sesA: f(m.alpha, 2),
+        better: f(m.settled.raw / m.settled.kf, 2), tie: pct(Math.abs(m.settled.ab / m.settled.kf - 1), 2),
+        startKf: f(m.start.kf, 2), startAb: f(m.start.ab, 2), startMa: f(m.start.ma, 2), startRaw: f(m.start.raw, 2),
+        tunedA: f(m.ab[0], 3), tunedB: f(m.ab[1], 4), alpha: f(k.alpha, 4), beta: f(k.beta, 4),
+        stillMa: f(still.settled.ma, 2), stillKf: f(still.settled.kf, 2), stillW: String(still.window),
+        slowAb: f(slow.settled.ab, 2), slowKf: f(slow.settled.kf, 2), wildMa: f(wild.settled.ma, 2),
+        wildW: String(wild.window), wildKf: f(wild.settled.kf, 2),
+        sdPos: f(Math.sqrt(st.pp), 2), sdNext: f(Math.sqrt(next.pp), 2), sdVel: f(Math.sqrt(st.vv), 2),
+        velKf: f(v.kf, 2), velDiff: f(v.diff1, 1), velBest: f(v.diffBest, 2), velSpan: String(v.span), speed: f(v.speed, 2),
+        blind: String(labBlind()[3].same), settleGap: set[8].gap.toExponential(0),
+        gap129: f(row(g.rows, 129).kf, 1), gapSd129: f(row(g.rows, 129).stated, 1), gapK: f(row(g.rows, 130).kp, 2),
+        afterKf: f(g.afterKf, 2), afterAb: f(g.afterAb, 2), back130: f(row(g.rows, 130).ab, 1),
+        okNees: f(ok.nees, 2), okNis: f(ok.nis, 2), okCover: pct(ok.cover, 1), okTail: pct(ok.tail, 1),
+        sureRmse: f(sure.rmse, 2), sureSd: f(sure.stated, 2), sureNees: f(sure.nees, 0), sureNis: f(sure.nis, 2), sureCover: pct(sure.cover),
+        looseRmse: f(loose.rmse, 2), looseSd: f(loose.stated, 2), looseNees: f(loose.nees, 2), looseCover: pct(loose.cover),
+        tinyRmse: f(tiny.rmse, 1), tinySd: f(tiny.stated, 2), bothRmse: f(both.rmse, 2), bothSd: f(both.stated, 2), bothCover: pct(both.cover),
+        fitN: String(fit.N), fitSa: f(fit.medSa, 2), fitSz: f(fit.medSz, 2), fitLow: String(fit.low), fitEarly: f(fit.early.rmse, 2),
+        fitTrue: f(fit.truth.rmse, 2), fitHind: f(fit.hind.rmse, 2), fitShared: f(fit.shared.rmse, 2),
+        fitFloor: f(fit.floor.rmse, 2), fitNees: f(fit.early.nees, 0), poolSa: f(fit.pooled.sa, 2), poolSz: f(fit.pooled.sz, 2),
+        turnCruise: f(turn.cruise.cruise, 2), turnPeak: f(turn.cruise.peak, 1), turnWhen: String(turn.cruise.when - 100),
+        turnBack: String(turn.cruise.back - 110), jumpyPeak: f(turn.jumpy.peak, 1), jumpyCruise: f(turn.jumpy.cruise, 2),
+        quickPeak: f(turn.quick.peak, 1), quickCruise: f(turn.quick.cruise, 2),
+        gateLost: String(turn.gated.lost), gateRefused: f(turn.gated.refused, 1), gateEnd: f(turn.gated.end, 0),
+        reopenLost: String(turn.reopen.lost), reopenPeak: f(turn.reopen.peak, 1), reopenBack: String(turn.reopen.back - 110),
+        longFirst: long.first.toLocaleString("en-US"), longNever: String(long.never),
+        spikeHit: f(row(sp.rows, 100).hit, 1), spikeGated: f(row(sp.rows, 100).gated, 2), spikeClean: f(row(sp.rows, 100).clean, 2),
+        spikeShift: f(row(sp.rows, 100).shift, 1), spike110: f(row(sp.rows, 110).hit, 1), spikeCaught: String(sp.caught),
+        exactSd: f(1000 * Math.sqrt(round[5].a), 2), shortSd: f(1000 * Math.sqrt(round[6].a), 2), josephSd: f(1000 * Math.sqrt(round[7].a), 2),
+        shortLoss: pct(1 - round[6].a / round[5].a)
+      };
+    });
+  }
+
+  return { rng, gauss, DT, T, SA, SZ, SP0, SV0, WARM, SEED, world, predict, correct, kalman, nees,
+           steady, alphaBetaGains, rawReadings, movingAverage, expSmooth, alphaBeta,
+           fitNoise, covariance, tracks, rmsError, GATE, TURN, TUNE, TEST, GAPS, TURNS, EASY, HARD,
+           labScore, labVelocity, labBlind, labWrong, labGap, labFit, labTurn, labLong, labSpike, labSettle, labRounding, facts };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+function showTab(name) {
+  for (const t of ["look", "und", "build"]) document.getElementById(t).classList.toggle("hidden", t !== name);
+  document.getElementById("tabLook").classList.toggle("tab-active", name === "look");
+  document.getElementById("tabUnd").classList.toggle("tab-active", name === "und");
+  document.getElementById("tabBuild").classList.toggle("tab-active", name === "build");
+}
+const el = (id) => document.getElementById(id);
+function table(id, head, rows) {
+  el(id).innerHTML =
+    "<tr>" + head.map((h) => "<th>" + h + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr" + (r.cls ? ' class="' + r.cls + '"' : "") + ">" +
+      r.cells.map((c, i) => "<td" + (i === 0 ? ' class="txt"' : "") + ">" + c + "</td>").join("") + "</tr>").join("");
+}
+function selfCheckPanel(fn) {
+  const out = []; let n = 0, bad = 0;
+  const t = (label, cond, detail = "") => {
+    n += 1;
+    if (!cond) { bad += 1; console.error("self-check failed: " + label + " | " + detail); }
+    out.push('<div><span class="' + (cond ? "ok" : "warn") + '">' + (cond ? "PASS" : "FAIL") +
+      '</span><span>' + label + '</span><span class="m">' + detail + "</span></div>");
+  };
+  fn(t);
+  el("selftest").innerHTML =
+    '<p class="note" style="margin:0 0 8px"><b class="' + (bad ? "warn" : "ok") + '">' +
+    (bad ? "FAILED &mdash; " + bad + " of " + n + " checks failing" : "PASSED &mdash; " + n + " checks, all passing") +
+    "</b>.</p>" + out.join("");
+}
+const fx = (x, d) => (Number(x.toFixed(d)) === 0 ? 0 : x).toFixed(d);
+const pill = (kind, text) => '<span class="pill ' + kind + '">' + text + "</span>";
+
+// ================================================================ LOOK
+const PURPLE = "#9333ea", RED = "#dc2626", INK = "#0f172a", GREY = "#94a3b8";
+const SA_TRUE = ENGINE.SA, SZ_TRUE = ENGINE.SZ;
+const CALM = { sa: SA_TRUE, sz: SZ_TRUE, miss: false, turn: false, spike: false, gate: false };
+const demo = { ...CALM };
+const PRESETS = [
+  ["Honest settings", {}],
+  ["Sure and wrong", { sa: 0.02 }],
+  ["Too jumpy", { sa: 2 }],
+  ["Sensor goes quiet", { miss: true }],
+  ["Target brakes", { turn: true }],
+  ["Brakes, with a gate", { turn: true, gate: true }],
+  ["One bad reading", { spike: true }],
+  ["Bad reading, gated", { spike: true, gate: true }]
+];
+// both sliders are logarithmic: 20 steps per factor of ten
+const qOf = (i) => 0.002 * Math.pow(10, i / 20), rOf = (i) => Math.pow(10, i / 20);
+const short = (x) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x >= 0.1 ? x.toFixed(2) : x.toFixed(3));
+
+function runDemo() {
+  const w = ENGINE.world({
+    v0: demo.turn ? 10 : 0,
+    push: demo.turn ? ENGINE.TURN.push : null,
+    miss: demo.miss ? (t) => t >= 100 && t < 130 : null,
+    bump: demo.spike ? (t) => (t === 100 ? 100 : 0) : null
+  });
+  return { w, o: ENGINE.kalman(w.z, { sa: demo.sa, sz: demo.sz, v0: demo.turn ? 10 : 0, gate: demo.gate ? ENGINE.GATE : 0 }) };
+}
+
+let shown = null;
+function niceStep(span, want) {
+  const raw = span / want, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (m * p >= raw) return m * p;
+  return 10 * p;
+}
+function frame(host, height, lo, hi, want) {
+  const W = Math.max(260, Math.round(el(host).clientWidth || 800)), L = 46, R = 8, top = 8, B = 20;
+  const x = (t) => L + (W - L - R) * t / (ENGINE.T - 1);
+  const y = (v) => top + (height - top - B) * (hi - v) / (hi - lo);
+  let g = "";
+  const st = niceStep(hi - lo, want);
+  for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) {
+    const label = Math.abs(v) < 1e-9 ? "0" : String(+v.toFixed(2)).replace("-", "\u2212");
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) +
+      '" stroke="' + (label === "0" ? "#cbd5e1" : "#e8edf4") + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) +
+      '" text-anchor="end">' + label + "</text>";
+  }
+  for (const t of W < 480 ? [0, 50, 100, 150] : [0, 25, 50, 75, 100, 125, 150, 175])
+    g += '<text x="' + x(t).toFixed(1) + '" y="' + (height - 5) + '" text-anchor="' + (t ? "middle" : "start") + '">' + t + (t ? "" : " s") + "</text>";
+  return { W, height, x, y, g, lo, hi };
+}
+const NAMES = { pTrack: "Position over time", pErr: "Estimate error over time", pGain: "Gain over time" };
+function draw(host, f, body) {
+  el(host).innerHTML = '<svg viewBox="0 0 ' + f.W + " " + f.height + '" height="' + f.height + '" role="img" aria-label="' +
+    NAMES[host] + '">' + f.g + body +
+    '<line class="cross" x1="0" x2="0" y1="6" y2="' + (f.height - 20) + '" stroke="#64748b" stroke-dasharray="3 3" visibility="hidden"/></svg>';
+  el(host).firstChild._x = f.x;
+}
+const clip = (f, v) => f.y(Math.max(f.lo, Math.min(f.hi, v))).toFixed(1);
+const poly = (f, vals) => vals.map((v, t) => (t ? "L" : "M") + f.x(t).toFixed(1) + " " + clip(f, v)).join("");
+const area = (f, up, dn) => poly(f, up) + dn.map((v, t) => "L" + f.x(t).toFixed(1) + " " + clip(f, v)).reverse().join("") + "Z";
+const line = (d, colour, width) => '<path d="' + d + '" fill="none" stroke="' + colour + '" stroke-width="' + width + '" stroke-linejoin="round"/>';
+const dot = (f, t, v, r, colour) => '<circle cx="' + f.x(t).toFixed(1) + '" cy="' + clip(f, v) + '" r="' + r + '" fill="' + colour + '"/>';
+
+function renderDemo() {
+  const { w, o } = shown = runDemo();
+  const n = ENGINE.T, sd = o.map((s) => Math.sqrt(s.pp)), err = o.map((s, t) => s.p - w.pos[t]);
+  el("sQ").value = Math.round(20 * Math.log10(demo.sa / 0.002)); el("sR").value = Math.round(20 * Math.log10(demo.sz));
+  el("oQ").textContent = short(demo.sa) + " m/s\u00b2"; el("oR").textContent = short(demo.sz) + " m";
+  el("cMiss").checked = demo.miss; el("cTurn").checked = demo.turn; el("cSpike").checked = demo.spike; el("cGate").checked = demo.gate;
+  document.querySelectorAll("#chips button").forEach((b, i) => {
+    const want = { ...CALM, ...PRESETS[i][1] };
+    b.setAttribute("aria-pressed", String(Object.keys(want).every((k) =>
+      (typeof want[k] === "number" ? Math.abs(want[k] / demo[k] - 1) < 0.03 : want[k] === demo[k]))));
+  });
+
+  // position
+  const all = w.pos.concat(w.z.filter((v) => v !== null));
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = (hi - lo) * 0.05;
+  let f = frame("pTrack", 220, lo - pad, hi + pad, 4);
+  let b = '<path d="' + area(f, o.map((s, t) => s.p + 1.96 * sd[t]), o.map((s, t) => s.p - 1.96 * sd[t])) + '" fill="#e9d5ff"/>';
+  w.z.forEach((v, t) => { if (v !== null) b += o[t].used ? dot(f, t, v, 2, GREY) : dot(f, t, v, 2.4, RED); });
+  draw("pTrack", f, b + line(poly(f, w.pos), INK, 1.5) + line(poly(f, o.map((s) => s.p)), PURPLE, 2));
+
+  // error against its own band. The axis is capped so that a lost track stays readable.
+  const big = Math.min(200, Math.max(25, 1.08 * Math.max(...err.map(Math.abs)), 1.96 * Math.max(...sd.slice(1))));
+  el("errTitle").textContent = "Error of the estimate, metres, against the band the filter claims" + (Math.max(...err.map(Math.abs)) > big ? " (cut off at 200 m)" : "");
+  f = frame("pErr", 170, -big, big, 4);
+  b = '<path d="' + area(f, sd.map((s) => 1.96 * s), sd.map((s) => -1.96 * s)) + '" fill="#e9d5ff"/>' + line(poly(f, err), PURPLE, 2);
+  let out = 0;
+  err.forEach((e, t) => { if (Math.abs(e) > 1.96 * sd[t]) { out++; b += dot(f, t, e, 2.6, RED); } });
+  draw("pErr", f, b);
+
+  f = frame("pGain", 110, 0, 1, 2);
+  draw("pGain", f, line(poly(f, o.map((s) => s.kp)), PURPLE, 2));
+
+  // readouts, whole track
+  const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+  const mine = rms(err), sensor = rms(w.z.map((v, t) => (v === null ? null : v - w.pos[t])).filter((v) => v !== null));
+  const claim = rms(sd), score = o.reduce((s, x, t) => s + ENGINE.nees(x, w.pos[t], w.vel[t]), 0) / n;
+  const refused = o.filter((x) => x.nis !== null && !x.used).length, gone = Math.abs(err[n - 1]);
+  const say = (v) => (v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(v >= 100 ? 0 : 1));
+  el("stats").innerHTML = [
+    [say(mine) + " m", "the filter's real error on this track (sensor: " + say(sensor) + " m)"],
+    ["\u00b1" + say(claim) + " m", "the error it claims for itself"],
+    [(100 * (n - out) / n).toFixed(0) + "%", "of seconds with the truth inside its 95% band"],
+    [say(score), "NEES, where an honest filter averages 2"]
+  ].map(([a, c]) => "<div><b>" + a + "</b><span>" + c + "</span></div>").join("");
+  el("verdict").innerHTML = (gone > 100
+    ? pill("bad", "target lost") + " The filter has refused " + refused + " readings and ends " + say(gone) + " m from the target, claiming &plusmn;" + say(sd[n - 1]) + " m."
+    : Math.abs(demo.sa / SA_TRUE - 1) < 0.03 && Math.abs(demo.sz / SZ_TRUE - 1) < 0.03 && !demo.turn && (!demo.spike || demo.gate)
+    ? pill("good", "honest settings") + " On one track the claim and the real error can differ by luck. Over 400 tracks they agree."
+    : mine > 1.5 * claim ? pill("bad", "overconfident") + " The real error is " + (mine / claim).toFixed(1) + " times what the filter claims."
+    : claim > 1.5 * mine ? pill("mid", "too cautious") + " The filter claims " + (claim / mine).toFixed(1) + " times the error it really makes."
+    : pill("good", "honest") + " The claim and the real error are close.") +
+    (refused && gone <= 100 ? " Readings refused: " + refused + "." : "") +
+    " Figures cover all " + n + " seconds of this one synthetic track. I chose this seed so the path fits the chart; the 400-track tables use other seeds.";
+}
+
+function probe(ev) {
+  const svg = ev.currentTarget.firstChild, r = svg.getBoundingClientRect();
+  const x0 = svg._x(0), x1 = svg._x(ENGINE.T - 1), px = (ev.clientX - r.left) * svg.viewBox.baseVal.width / r.width;
+  const t = Math.max(0, Math.min(ENGINE.T - 1, Math.round((px - x0) / (x1 - x0) * (ENGINE.T - 1))));
+  for (const id of ["pTrack", "pErr", "pGain"]) {
+    const s = el(id).firstChild, c = s.querySelector(".cross"), x = s._x(t);
+    c.setAttribute("x1", x); c.setAttribute("x2", x); c.setAttribute("visibility", "visible");
+  }
+  const { w, o } = shown, s = o[t], z = w.z[t];
+  el("probe").innerHTML = "<b>second " + t + "</b> &middot; truth " + fx(w.pos[t], 1) + " m &middot; reading " +
+    (z === null ? "missing" : fx(z, 1) + " m" + (s.used ? "" : " (refused)")) + " &middot; estimate " + fx(s.p, 1) + " &plusmn; " +
+    (1.96 * Math.sqrt(s.pp)).toFixed(1) + " m &middot; error " + fx(s.p - w.pos[t], 1) + " m &middot; gain " + s.kp.toFixed(3) +
+    " &middot; speed " + fx(s.v, 2) + " (true " + fx(w.vel[t], 2) + ") m/s";
+}
+for (const id of ["pTrack", "pErr", "pGain"]) { el(id).addEventListener("pointermove", probe); el(id).addEventListener("pointerdown", probe); }
+
+PRESETS.forEach(([name, set]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = name;
+  b.addEventListener("click", () => { Object.assign(demo, CALM, set); renderDemo(); });
+  el("chips").appendChild(b);
+});
+el("sQ").addEventListener("input", () => { demo.sa = qOf(+el("sQ").value); renderDemo(); });
+el("sR").addEventListener("input", () => { demo.sz = rOf(+el("sR").value); renderDemo(); });
+for (const [id, key] of [["cMiss", "miss"], ["cTurn", "turn"], ["cSpike", "spike"], ["cGate", "gate"]])
+  el(id).addEventListener("change", () => { demo[key] = el(id).checked; renderDemo(); });
+let lastW = 0;
+window.addEventListener("resize", () => { const w = el("pTrack").clientWidth; if (w && w !== lastW) { lastW = w; renderDemo(); } });
+renderDemo();
+
+// ================================================================ TABLES
+// Each job runs on its own turn of the event loop, so the demo stays
+// responsive while the 400-track measurements are worked out.
+const jobs = [];
+const { SA, SZ, SV0, T } = ENGINE;
+
+jobs.push(() => {
+  const m = ENGINE.labScore(SA, SV0), k = m.settled.kf;
+  const row = (name, set, key, cls) => ({ cls, cells: [name, set, m.start[key].toFixed(2), m.settled[key].toFixed(2), (m.settled[key] / k).toFixed(2) + "x"] });
+  table("tScore", ["method", "tuned setting", "error, first 10 s", "error, after 40 s", "vs filter"], [
+    row("raw reading", "none", "raw"),
+    row("moving average", "last " + m.window + " readings", "ma"),
+    row("exponential smoothing", "weight " + m.alpha.toFixed(2), "ses"),
+    row("two fixed gains (alpha-beta, Holt)", m.ab[0].toFixed(3) + " and " + m.ab[1].toFixed(4), "ab"),
+    row("Kalman filter", "true Q and R", "kf", "here")
+  ]);
+});
+
+jobs.push(() => {
+  const w = ENGINE.world(), o = ENGINE.kalman(w.z);
+  table("tState", ["second", "position guess", "true", "&plusmn;", "velocity guess", "true", "&plusmn;", "link"], [0, 1, 2, 5, 10, 20, 40, 199].map((t) => ({
+    cells: [t, fx(o[t].p, 1), fx(w.pos[t], 1), Math.sqrt(o[t].pp).toFixed(2), fx(o[t].v, 2), fx(w.vel[t], 2),
+      Math.sqrt(o[t].vv).toFixed(2), (o[t].pv / Math.sqrt(o[t].pp * o[t].vv)).toFixed(2)]
+  })));
+  const settled = Math.sqrt(o[150].prior.pp);
+  table("tGain", ["prediction unsure by", "gain K", "a reading 10 m ahead moves the guess", "unsure by, afterwards"], [1, 3, settled, 10, 30, 100].map((sd) => {
+    const c = ENGINE.correct({ p: 0, v: 0, pp: sd * sd, pv: 0, vv: 1 }, 10, SZ);
+    return { cls: sd === settled ? "here" : "", cells: ["&plusmn;" + (sd === settled ? sd.toFixed(2) + " m (settled)" : sd + " m"), c.kp.toFixed(3), c.p.toFixed(2) + " m", "&plusmn;" + Math.sqrt(c.pp).toFixed(2) + " m"] };
+  }));
+  table("tBlind", ["readings fed in", "final estimate", "true position", "claims", "gains and covariances identical"], ENGINE.labBlind().map((b, i) => ({
+    cls: i ? "" : "here", cells: [b.name, fx(b.final, 1) + " m", fx(b.truth, 1) + " m", "&plusmn;" + b.stated.toFixed(2) + " m", b.same + " of " + b.all]
+  })));
+  table("tSettle", ["second", "K position", "K velocity", "difference, m"], ENGINE.labSettle().filter((r) => r.t !== 5).map((r) => ({
+    cells: [r.t, r.kp.toFixed(5), r.kv.toFixed(5), r.gap >= 0.001 ? r.gap.toFixed(3) : r.gap.toExponential(0)]
+  })));
+});
+
+const KINDS = [[0, 0, "standing still"], [0.01, 2, "gentle"], [0.05, 2, "calm"], [0.2, 2, "this page's target"], [1, 2, "lively"], [5, 2, "very lively"]];
+for (const [a, v] of KINDS) jobs.push(() => { ENGINE.labScore(a, v); });
+jobs.push(() => {
+  const all = KINDS.map(([a, v, name]) => [name, a, ENGINE.labScore(a, v)]);
+  table("tLag", ["target", "typical push, m/s&sup2;", "best window", "moving average", "raw reading", "Kalman filter"], all.map(([name, a, m]) => ({
+    cls: a === SA ? "here" : "", cells: [name, a, m.window === 200 ? "all 200" : m.window, m.settled.ma.toFixed(2), m.settled.raw.toFixed(2), m.settled.kf.toFixed(2)]
+  })));
+  table("tAll", ["target", "raw", "moving average", "exp. smoothing", "two fixed gains", "Kalman filter"], all.map(([name, a, m]) => ({
+    cls: a === SA ? "here" : "", cells: [name].concat(["raw", "ma", "ses", "ab", "kf"].map((k) => m.settled[k].toFixed(2)))
+  })));
+});
+
+jobs.push(() => {
+  const v = ENGINE.labVelocity();
+  table("tVel", ["velocity from", "error, m/s"], [
+    { cells: ["guessing zero", v.speed.toFixed(2)] },
+    { cells: ["neighbouring readings", v.diff1.toFixed(2)] },
+    { cells: ["readings " + v.span + " s apart (best)", v.diffBest.toFixed(2)] },
+    { cls: "here", cells: ["Kalman filter", v.kf.toFixed(2)] }
+  ]);
+  table("tVelBy", ["second", "real error", "claims"], v.by.map((b) => ({ cells: [b.t, b.rmse.toFixed(2), b.stated.toFixed(2)] })));
+});
+
+jobs.push(() => {
+  const g = ENGINE.labGap(), pick = (list) => list.map((t) => g.rows.find((r) => r.t === t));
+  table("tGrow", ["second", "seconds without a reading", "claims", "real error"], pick([99, 105, 110, 120, 129]).map((r) => ({
+    cells: [r.t, r.t < 100 ? 0 : r.t - 99, "&plusmn;" + r.stated.toFixed(1) + " m", r.kf.toFixed(1) + " m"]
+  })));
+  table("tGap", ["second", "gain", "filter, m", "fixed, m"], pick([99, 129, 130, 131, 133, 136, 140, 150]).map((r) => ({
+    cls: r.t === 130 ? "here" : "", cells: [r.t, r.kp ? r.kp.toFixed(2) : "none", r.kf.toFixed(1), r.ab.toFixed(1)]
+  })));
+});
+
+const WRONG = [[0.01, 1], [0.1, 1], [0.5, 1], [1, 1], [2, 1], [10, 1], [1, 0.1], [1, 10], [0.1, 0.1], [10, 10]];
+for (let i = 0; i < WRONG.length; i += 5) jobs.push(() => { for (const [a, b] of WRONG.slice(i, i + 5)) ENGINE.labWrong(a, b); });
+jobs.push(() => {
+  const say = (k) => (k === 1 ? "true" : k < 1 ? "true / " + Math.round(1 / k) : "true x " + k);
+  table("tWrong", ["believed push", "believed noise", "real error", "claims", "in 95% band", "NEES (2)", "NIS (1)", "verdict"], WRONG.map(([a, b]) => {
+    const r = ENGINE.labWrong(a, b);
+    const v = r.rmse > 1.2 * r.stated ? ["bad", "overconfident"] : r.stated > 1.5 * r.rmse ? ["mid", "too cautious"] : ["good", "honest"];
+    return { cls: a === 1 && b === 1 ? "here" : "", cells: [say(a), say(b), r.rmse.toFixed(2) + " m", "&plusmn;" + r.stated.toFixed(2) + " m",
+      (100 * r.cover).toFixed(1) + "%", r.nees >= 100 ? Math.round(r.nees).toLocaleString("en-US") : r.nees.toFixed(2), r.nis.toFixed(2), pill(v[0], v[1])] };
+  }));
+});
+
+jobs.push(() => {
+  const f = ENGINE.labFit(), row = (name, how, r, cls) => ({ cls, cells: [name, how, r.rmse.toFixed(2) + " m", r.nees.toFixed(2)] });
+  table("tFit", ["Q and R come from", "readings used", "error", "NEES (2)"], [
+    row("the truth", "none", f.truth, "here"),
+    row("each track, first half", "100", f.early),
+    row("the same, but push never below 0.1", "100", f.floor),
+    row("20 other tracks, fitted together", "2,000", f.shared),
+    row("hindsight: each track, all of it", "200, including the test", f.hind, "dim")
+  ]);
+});
+
+jobs.push(() => {
+  const r = ENGINE.labTurn(), row = (name, k, cls) => ({ cls, cells: [name, r[k].cruise.toFixed(2) + " m",
+    r[k].peak >= 1000 ? Math.round(r[k].peak).toLocaleString("en-US") + " m" : r[k].peak.toFixed(1) + " m",
+    r[k].cruise > 5 ? "normally above 5 m" : r[k].back < 0 ? "never" : (r[k].back - 110) + " s", r[k].refused.toFixed(1), r[k].lost + " of 400"] });
+  table("tTurn", ["filter", "error before braking", "worst error", "back under 5 m, after", "readings refused", "lost"], [
+    row("calm (true Q)", "cruise", "here"), row("expects 5x the push", "quick"), row("expects 10x the push", "jumpy"),
+    row("calm, with a gate", "gated"), row("calm, gate, three-refusals rule", "reopen")
+  ]);
+});
+jobs.push(() => {
+  const s = ENGINE.labSpike();
+  table("tSpike", ["second", "no bad reading", "bad reading, no gate", "bad reading, gate"], s.rows.map((r) => ({
+    cls: r.t === 100 ? "here" : "", cells: [r.t, r.clean.toFixed(2) + " m", r.hit.toFixed(2) + " m", r.gated.toFixed(2) + " m"]
+  })));
+  table("tRound", ["situation", "arithmetic", "update", "claimed variance, m&sup2;", "claims", "first invalid covariance"], ENGINE.labRounding().map((r) => ({
+    cls: r.bits === 32 && r.name !== "this page" ? "here" : "",
+    cells: [r.name, r.bits + "-bit", r.form === "simple" ? "short" : "Joseph", r.a.toPrecision(5),
+      r.a > 1 ? "&plusmn;" + Math.sqrt(r.a).toFixed(3) + " m" : "&plusmn;" + (1000 * Math.sqrt(r.a)).toFixed(2) + " mm",
+      r.firstBad < 0 ? pill("good", "none") : pill("bad", "reading " + (r.firstBad + 1))]
+  })));
+});
+
+// ================================================================ BUILD
+const src = (...fns) => fns.map((g) => String(g).split("\n").map((l, i) => (i ? l.replace(/^ {2}/, "") : l)).join("\n")).join("\n\n");
+el("codeWorld").textContent = src(ENGINE.rng, ENGINE.gauss, ENGINE.world);
+el("codePredict").textContent = src(ENGINE.predict);
+el("codeCorrect").textContent = src(ENGINE.correct);
+el("codeKalman").textContent = src(ENGINE.kalman);
+el("codeAB").textContent = src(ENGINE.alphaBeta);
+el("codeSteady").textContent = src(ENGINE.steady, ENGINE.alphaBetaGains);
+el("codeNees").textContent = src(ENGINE.nees);
+el("codeFit").textContent = src(ENGINE.fitNoise);
+el("codeRound").textContent = src(ENGINE.covariance);
+
+// ================================================================ SELF-CHECK
+// One linear system over the whole history: the unknowns are the starting
+// state and every push, solved by elimination. No recursion in time, so it
+// shares nothing with the filter except the model.
+function batchFit(z) {
+  const n = z.length, sd = [ENGINE.SP0, ENGINE.SV0].concat(new Array(n - 1).fill(SA)), m = sd.length;
+  const row = (t) => sd.map((s, j) => s * (j === 0 ? 1 : j === 1 ? t : j - 1 <= t ? t - (j - 1) + 0.5 : 0));
+  const pos = row(n - 1), vel = sd.map((s, j) => (j ? s : 0));
+  const M = sd.map((_, i) => { const r = new Float64Array(m + 3); r[i] = 1; r[m + 1] = pos[i]; r[m + 2] = vel[i]; return r; });
+  z.forEach((v, t) => {
+    if (v === null) return;
+    const a = row(t);
+    for (let i = 0; i < m; i++) if (a[i]) { for (let j = 0; j < m; j++) M[i][j] += a[i] * a[j] / (SZ * SZ); M[i][m] += a[i] * v / (SZ * SZ); }
+  });
+  for (let c = 0; c < m; c++) for (let r = c + 1; r < m; r++) {
+    const g = M[r][c] / M[c][c];
+    if (g) for (let j = c; j < m + 3; j++) M[r][j] -= g * M[c][j];
+  }
+  for (let c = m - 1; c >= 0; c--) for (let k = m; k < m + 3; k++) {
+    let s = M[c][k];
+    for (let j = c + 1; j < m; j++) s -= M[c][j] * M[j][k];
+    M[c][k] = s / M[c][c];
+  }
+  const dot = (a, k) => a.reduce((s, v, i) => s + v * M[i][k], 0);
+  return { p: dot(pos, m), v: dot(vel, m), pp: dot(pos, m + 1), pv: dot(pos, m + 2), vv: dot(vel, m + 2) };
+}
+
+jobs.push(() => { ENGINE.labLong(); ENGINE.facts(); });
+jobs.push(() => selfCheckPanel((t) => {
+  const near = (a, b, tol) => Math.abs(a - b) <= tol;
+  const w = ENGINE.world(), o = ENGINE.kalman(w.z), last = o[T - 1];
+  const throws = (f) => { try { f(); return false; } catch { return true; } };
+  const apart = (a, b) => Math.max(...["p", "v", "pp", "pv", "vv"].map((k) => Math.abs(a[k] - b[k])));
+
+  // ---- the filter against a completely different calculation
+  const d60 = apart(o[59], batchFit(w.z.slice(0, 60)));
+  t("after 60 readings the filter equals one big least-squares fit over all of them", d60 < 1e-8,
+    "largest difference in the five numbers: " + d60.toExponential(1));
+  const holes = w.z.slice(0, 50).map((v, i) => (i % 7 === 3 || (i > 20 && i < 30) ? null : v));
+  const dh = apart(ENGINE.kalman(holes)[49], batchFit(holes));
+  t("the same is true when some readings are missing", dh < 1e-8, "largest difference: " + dh.toExponential(1));
+
+  // ---- one step at a time
+  const s0 = { p: 3, v: 2, pp: 9, pv: 1, vv: 4 }, s1 = ENGINE.predict(s0, 0.5), c = ENGINE.correct(s0, 13, 3);
+  t("predict moves the position by the velocity and leaves the velocity alone", s1.p === 5 && s1.v === 2, "3 m at 2 m/s becomes 5 m");
+  t("with no push at all, an unsure velocity still widens the position", ENGINE.predict(s0, 0).pp === 15, "9 + 2 x 1 + 4 = 15");
+  t("a push adds a quarter, a half and all of its variance", near(s1.pp - 15, 0.0625, 1e-12) && near(s1.pv - 5, 0.125, 1e-12) && near(s1.vv - 4, 0.25, 1e-12),
+    "to position, link and velocity");
+  t("when both are equally unsure, the guess lands exactly halfway", c.kp === 0.5 && c.p === 8, "gain " + c.kp + ", between 3 and 13 gives " + c.p);
+  t("the correction equals inverse-variance weighting", (() => {
+    const q = ENGINE.correct({ p: 3, v: 2, pp: 5, pv: 1, vv: 4 }, 13, 3), a = 1 / 5, b = 1 / 9;
+    return near(q.p, (3 * a + 13 * b) / (a + b), 1e-12) && near(q.pp, 1 / (a + b), 1e-12);
+  })(), "the Day 83 formula, written with precisions");
+  t("a correction never increases either uncertainty", o.every((x) => x.pp < x.prior.pp && x.vv <= x.prior.vv), "all 200 seconds");
+  t("the gain stays strictly between 0 and 1", o.every((x) => x.kp > 0 && x.kp < 1), "from " + o[0].kp.toFixed(3) + " down to " + last.kp.toFixed(3));
+  t("the covariance stays valid at every second", o.every((x) => x.pp > 0 && x.vv > 0 && x.pp * x.vv - x.pv * x.pv > 0));
+
+  // ---- data blindness
+  t("gains and covariances are bit for bit identical for four different sets of readings",
+    ENGINE.labBlind().every((x) => x.same === x.all), ENGINE.labBlind().map((x) => x.same).join(", ") + " of 1000");
+  t("scaling Q, R and the starting uncertainty together leaves every estimate alone", (() => {
+    const k = ENGINE.kalman(w.z, { sa: SA * 8, sz: SZ * 8, sp0: ENGINE.SP0 * 8, sv0: ENGINE.SV0 * 8 });
+    return k.every((x, i) => near(x.p, o[i].p, 1e-9) && near(x.pp, 64 * o[i].pp, 1e-8));
+  })(), "the ratio sets the guess, the scale only sets the claim");
+
+  // ---- the settled filter
+  const st = ENGINE.steady(SA, SZ), ab = ENGINE.alphaBetaGains(SA, SZ);
+  t("the settled gains match Kalata's closed form", near(st.kp, ab.alpha, 1e-10) && near(st.kv, ab.beta, 1e-10), st.kp.toFixed(8) + " and " + st.kv.toFixed(8));
+  t("one more predict and correct leaves the settled covariance where it is", (() => {
+    const n = ENGINE.correct(ENGINE.predict(st, SA), 0, SZ);
+    return near(n.pp, st.pp, 1e-10) && near(n.pv, st.pv, 1e-10) && near(n.vv, st.vv, 1e-10);
+  })());
+  t("by second 199 the running filter has reached the same gains", near(last.kp, st.kp, 1e-10) && near(last.kv, st.kv, 1e-10));
+  t("and the fixed-gain tracker gives the same estimate", ENGINE.labSettle()[8].gap < 1e-6, ENGINE.labSettle()[8].gap.toExponential(1) + " m apart");
+
+  // ---- the measured claims
+  const m = ENGINE.labScore(SA, SV0), still = ENGINE.labScore(0, 0).settled, gap = ENGINE.labGap(), turn = ENGINE.labTurn();
+  t("the filter beats the raw sensor, the moving average and exponential smoothing",
+    m.settled.kf < m.settled.raw && m.settled.kf < m.settled.ma && m.settled.kf < m.settled.ses,
+    [m.settled.kf, m.settled.raw, m.settled.ma, m.settled.ses].map((x) => x.toFixed(2)).join(" vs ") + " m");
+  t("HONEST CONTROL: tuned fixed gains tie it once settled", Math.abs(m.settled.ab / m.settled.kf - 1) < 0.01, m.settled.ab.toFixed(3) + " vs " + m.settled.kf.toFixed(3) + " m");
+  t("HONEST CONTROL: for a still target a plain average ties it", Math.abs(still.ma / still.kf - 1) < 0.01, still.ma.toFixed(3) + " vs " + still.kf.toFixed(3) + " m");
+  t("the filter wins clearly in the ten readings after a gap", gap.afterKf * 2 < gap.afterAb, gap.afterKf.toFixed(2) + " vs " + gap.afterAb.toFixed(2) + " m");
+  const right = ENGINE.labWrong(1, 1), sure = ENGINE.labWrong(0.1, 1);
+  t("with the true noise the claim is honest: NEES near 2, NIS near 1, coverage near 95%",
+    near(right.nees, 2, 0.1) && near(right.nis, 1, 0.03) && near(right.cover, 0.95, 0.01), right.nees.toFixed(3) + ", " + right.nis.toFixed(3) + ", " + (100 * right.cover).toFixed(1) + "%");
+  t("NEES has the right tail as well as the right mean", near(right.tail, 0.05, 0.01), (100 * right.tail).toFixed(2) + "% above 5.99, theory says 5%");
+  t("a push believed ten times too small is overconfident and worse than no filter", sure.nees > 20 && sure.rmse > m.settled.raw, "NEES " + sure.nees.toFixed(1) + ", error " + sure.rmse.toFixed(2) + " m");
+  t("the velocity error is far below differencing the readings", ENGINE.labVelocity().kf * 10 < ENGINE.labVelocity().diff1);
+  t("the gate alone loses the braking target, and the three-refusals rule gets it back",
+    turn.gated.lost === 400 && turn.reopen.lost === 0, turn.gated.lost + " lost, then " + turn.reopen.lost);
+  const rd = ENGINE.labRounding();
+  t("the 32-bit short form goes wrong with a precise sensor, the Joseph form does not",
+    rd[6].firstBad === 0 && rd[7].firstBad < 0 && near(rd[7].a / rd[5].a, 1, 1e-3) && rd[6].a / rd[5].a < 0.9);
+  t("HONEST CONTROL: on this page's own numbers the two forms agree, even in 32 bits", near(rd[2].a / rd[3].a, 1, 1e-5) && rd[2].firstBad < 0);
+
+  // ---- housekeeping
+  t("the same seed gives the same track, and a different sensor never moves the target", (() => {
+    const a = ENGINE.world(), b = ENGINE.world({ sz: 3 });
+    return a.z.every((v, i) => v === w.z[i]) && b.pos.every((v, i) => v === w.pos[i]) && b.z[5] !== w.z[5];
+  })());
+  t("bad input is refused, not absorbed", throws(() => ENGINE.kalman([1, NaN])) && throws(() => ENGINE.kalman([1], { sz: 0 })) && throws(() => ENGINE.kalman([1], { sa: -1 })));
+  const F = ENGINE.facts(), spans = [...document.querySelectorAll("[data-m]")];
+  const off = spans.filter((e) => e.textContent !== F[e.dataset.m]);
+  t("every number quoted in the text matches this run", spans.length > 60 && off.length === 0,
+    spans.length + " quoted numbers" + (off.length ? "; off: " + off.map((e) => e.dataset.m + " " + e.textContent + " vs " + F[e.dataset.m]).join(", ") : ""));
+}));
+
+(function next() { const j = jobs.shift(); if (j) { j(); setTimeout(next, 0); } })();
+</script>
+</body>
+</html>
