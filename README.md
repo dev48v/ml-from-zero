@@ -88,6 +88,7 @@ Every lesson is a single, self-contained HTML file with three tabs — 👁 **LO
 - [MachineLearningFromZero · Day 82 — Isotonic regression](https://dev48.in/ml/day82-isotonic-regression.html) — `day82-isotonic-regression.html`
 - [MachineLearningFromZero · Day 83 — Partial Pooling (Hierarchical Models)](https://dev48.in/ml/day83-partial-pooling.html) — `day83-partial-pooling.html`
 - [MachineLearningFromZero · Day 84 — The Kalman Filter](https://dev48.in/ml/day84-kalman-filter.html) — `day84-kalman-filter.html`
+- [MachineLearningFromZero · Day 85 — MCMC: the Metropolis Algorithm](https://dev48.in/ml/day85-metropolis-mcmc.html) — `day85-metropolis-mcmc.html`
 
 ---
 Part of **Zero to Hero** — build something real from scratch, every day: https://dev48v.infy.uk

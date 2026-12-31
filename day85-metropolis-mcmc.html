@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MLFromZero &middot; Day 85 &mdash; MCMC: the Metropolis Algorithm</title>
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#9333ea; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); z-index:20; }
+  @media (min-width:768px){ header { position:sticky; top:0; } header .wrap { padding:16px 24px; } }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 8px; }
+  h1 { font-size:19px; line-height:1.5; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; line-height:1.4; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 8px; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .tblwrap { overflow-x:auto; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  table.num td.txt { text-align:left; }
+  tr.here td { background:#faf5ff; font-weight:700; }
+  tr.dim td { color:#64748b; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .pill.mid { background:#fef9c3; color:#854d0e; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; overflow-wrap:anywhere; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--accent); margin:0; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .chips button { font:inherit; font-size:12.5px; font-weight:600; padding:6px 11px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); cursor:pointer; }
+  .chips button[aria-pressed="true"] { background:#f3e8ff; border-color:#c084fc; }
+  .ctls { display:grid; grid-template-columns:minmax(0,1fr); gap:4px 24px; margin:0 0 8px; }
+  @media (min-width:768px){ .ctls { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .ctl { display:flex; gap:10px; align-items:center; min-width:0; }
+  .ctl label { font-size:13px; font-weight:700; flex:0 0 132px; }
+  .ctl input[type=range] { flex:1; min-width:60px; accent-color:var(--accent); }
+  .ctl output { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; flex:0 0 72px; text-align:right; }
+  .toggles { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; margin:0 0 8px; }
+  .toggles label { display:inline-flex; gap:6px; align-items:center; }
+  .toggles input { accent-color:var(--accent); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:#475569; margin:0 0 2px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .legend i { display:inline-block; width:16px; height:0; border-top:2px solid; }
+  .legend i.dot { width:6px; height:6px; border:0; border-radius:50%; }
+  .legend i.band { height:10px; border:0; }
+  .plot { position:relative; touch-action:pan-y; }
+  .plot svg { display:block; width:100%; }
+  .plot text { font-size:11px; fill:#64748b; font-family:inherit; }
+  .ptitle { font-size:12px; font-weight:700; color:#334155; margin:8px 0 0; }
+  #probe { font-size:12.5px; color:#334155; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:7px 10px; margin:8px 0 0; font-variant-numeric:tabular-nums; min-height:34px; line-height:1.5; }
+  .stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 0; }
+  @media (min-width:768px){ .stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  .stats div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .stats b { display:block; font-size:21px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .stats span { font-size:12px; color:#475569; line-height:1.4; display:block; }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+  footer a { color:var(--accent); }
+  .chips button:focus-visible, .tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">MLFROMZERO &middot; DAY 85</p>
+    <h1>
+      MCMC with the Metropolis algorithm: accepted <span data-m="accTiny">97%</span> of the time, 10,000 draws
+      were worth <span data-m="exTiny">24</span>. Refused <span data-m="refHuge">97%</span> of the time, they were worth <span data-m="exHuge">205</span>.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="card">
+    <h2>Draw samples from a curve you can only compare</h2>
+    <p>
+      <b>Example curves I chose, not data; seed <span data-m="seed">20260098</span>.</b> The sampler never learns the area under the curve.
+      It stands somewhere, proposes a random jump and compares two heights. Purple bars show where it has stood.
+      The black line is the right answer, which I know because I picked the curve.
+    </p>
+    <div class="chips" id="chips"></div>
+    <div class="legend">
+      <span><i style="border-color:#0f172a"></i>the true curve</span>
+      <span><i class="band" style="background:#d8b4fe"></i>where the chain has stood</span>
+      <span id="legBug" style="display:none"><i style="border-color:#dc2626;border-top-style:dashed"></i>where a chain that skips refusals ends up</span>
+    </div>
+    <div class="grid2" style="gap:4px 20px">
+      <div style="min-width:0"><p class="ptitle">Share of draws at each value</p><div class="plot" id="pHist"></div></div>
+      <div style="min-width:0"><p class="ptitle">The path, draw by draw</p><div class="plot" id="pTrace"></div></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <p class="note" id="verdict" style="margin:8px 0 12px"></p>
+    <div class="ctls">
+      <div class="ctl"><label for="sStep">step size</label>
+        <input id="sStep" type="range" min="0" max="60" value="6" /><output id="oStep"></output></div>
+      <div class="ctl"><label for="sStart">starting point</label>
+        <input id="sStart" type="range" min="0" max="80" value="40" /><output id="oStart"></output></div>
+    </div>
+    <div class="chips" id="targets" style="margin:8px 0"></div>
+    <div class="toggles" style="align-items:center">
+      <span class="chips" style="margin:0">
+        <button type="button" id="bPlay">Play from the start</button>
+        <button type="button" id="bOne">One try at a time</button>
+        <button type="button" id="bAll">All 10,000</button>
+        <button type="button" id="bSeed">New random numbers</button>
+      </span>
+      <label><input type="checkbox" id="cCount" checked /> count the stay when a jump is refused</label>
+    </div>
+    <p class="ptitle">How much a draw resembles the one this many places later (1 = a copy, 0 = nothing in common)</p>
+    <div class="plot" id="pLag"></div>
+    <div id="probe" aria-live="polite">Move over a chart, or drag on a phone, to read one value.</div>
+  </div>
+
+  <div class="card">
+    <h2>Accepted is not the same as useful</h2>
+    <p>
+      The same single hill, sampled with five step sizes, <span data-m="chains">100</span> chains of 10,000 tries each.
+      <b>Worth</b> is the effective sample size: how many independent draws would pin down the average equally well.
+      The last column comes from a separate script that turns the same chain into a matrix and solves it, with no random numbers.
+    </p>
+    <div class="tblwrap"><table class="num" id="tWorth" style="min-width:0"></table></div>
+    <p class="note">
+      The first and last rows are mirror images. One chain accepts <span data-m="accTiny1">96.9%</span> of its jumps, the other <span data-m="accHuge1">3.2%</span>,
+      and the one that is nearly always refused is worth <span data-m="times">8.5</span> times as much. The best row accepts <span data-m="accMid">44%</span>
+      and is worth <span data-m="hundred">95</span> times the first. The measured column comes from random runs and wobbles by about <span data-m="wobble">14%</span>.
+    </p>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <p class="step">STEP 1 OF 11</p>
+    <h2>You can compare two places, but you cannot add up the whole curve</h2>
+    <p>
+      Say you watch a phone for one hour and two calls come in (an invented example). How many calls an hour is normal here?
+      Every possible rate x gets a height that says how believable it is, and if calls come at random and you had no preference beforehand, that height is
+      <code>x&sup2; e<sup>&minus;x</sup></code>. To turn heights into probabilities you must divide by the total area under the curve.
+      With one unknown that is easy, and here the area is exactly 2. With twenty unknowns, a grid of 100 points per side needs 10<sup>40</sup> evaluations.
+      But the <i>ratio</i> of two heights does not need the area, because it cancels. The whole method is built on that one fact.
+    </p>
+    <div class="tblwrap"><table class="num" id="tConst"></table></div>
+    <p class="note">
+      The same seeded chain, with the curve multiplied by four different constants: all <span data-m="same">10,000</span> draws are identical.
+      <a href="day36-bayesian-linear-regression.html">Day 36</a> escaped this problem with a conjugate prior, where algebra supplies the area. That only works for special pairs.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 2 OF 11</p>
+    <h2>Propose, compare, maybe move</h2>
+    <p>
+      Stand at x. Propose a jump to <code>y = x + step &times; (a random normal number)</code>. If the curve is higher at y, go there.
+      If it is lower, go only some of the time: when y is 0.3 times as high, go with probability 0.3. In one formula, the chance of moving is
+      <code>min(1, f(y) / f(x))</code>. The downhill moves are what makes this a sampler. Without them it would climb to the peak
+      and stay there, and you would have the most likely value but no idea of the spread.
+    </p>
+    <div class="tblwrap"><table class="num" id="tTries"></table></div>
+    <p class="note">The first twelve tries on the call-rate curve, step size 4, starting at 3. Read the last column first: when a jump is refused, the old value is written down again.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 3 OF 11</p>
+    <h2>Why it visits every place the right amount</h2>
+    <p>
+      Shrink the problem to three boxes that should be visited 10%, 20% and 70% of the time. From any box, propose one of the other two at random.
+      Suppose the shares are already right and look at the traffic between A and C. A holds 10%, proposes C half the time and always goes: 5% of all tries.
+      C holds 70%, proposes A half the time and goes with probability 1/7: also 5%. Every pair of boxes balances like this, so nothing drifts and the shares stay put.
+      That is called <b>detailed balance</b>. As long as every box can be reached, the chain also forgets where it began and ends up at those shares from any start.
+    </p>
+    <div class="tblwrap"><table class="num" id="tFlow"></table></div>
+    <p class="note">
+      One run of 100,000 tries. A to C happened <span data-m="ac">5,005</span> times and C to A <span data-m="ca">5,029</span> times, and the shares came out at
+      <span data-m="boxA">10.0%</span>, <span data-m="boxB">19.9%</span> and <span data-m="boxC">70.0%</span>. Each step depends only on where you stand now (a Markov chain)
+      and uses random numbers (Monte Carlo). That is the whole name: MCMC.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 4 OF 11</p>
+    <h2>Count the stay, or you sample a different curve</h2>
+    <p>
+      The classic bug is to write down a value only when the chain moves. It looks harmless, since nothing new happened.
+      But with a sensible step size most refusals happen at high places, where nearly every proposal is worse, and repeating the high value is how it gets its extra weight.
+      Skip the repeats and box C falls from 70% to <span data-m="bugC">37.5%</span>. On the call-rate curve the average moves from <span data-m="rateRight">3.00</span> to
+      <span data-m="rateBug">3.27</span>, and more tries will not fix it, because the chain has settled on the wrong curve.
+      That curve is known exactly: the target multiplied by the chance of leaving each place.
+    </p>
+    <div class="tblwrap"><table class="num" id="tBug"></table></div>
+    <p class="note">
+      100,000 tries per row. The bug hides well. On the symmetric hill the average stays correct
+      (<span data-m="hillBugMean">0.00</span> at step 15) while the share of draws beyond two standard deviations goes from <span data-m="tailRight">4.4%</span> to <span data-m="tailBug">7.6%</span>.
+      With small steps few jumps are refused, so the damage is small and even points the other way (at step 1 the wrong curve has a spread of <span data-m="smallBug">0.98</span> instead of 1). A quick test can easily miss it.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 5 OF 11</p>
+    <h2>Small steps crawl, big steps wait</h2>
+    <p>
+      The step size is the one setting you have to choose. With tiny steps the next place is almost as high as this one, so nearly every jump is accepted,
+      and each one goes almost nowhere. With huge steps most proposals land far out where the curve is close to zero, so the chain stands still:
+      at step 40 its longest wait was <span data-m="waitHuge">222</span> refusals in a row. Compare the average distance covered per try.
+      It is <span data-m="jumpTiny">0.10</span> for the tiny steps, <span data-m="jumpHuge">0.26</span> for the huge ones, and <span data-m="jumpMid">0.87</span> in between.
+      Neither extreme is an error, and both still converge to the right curve. They are just slow.
+    </p>
+    <div class="tblwrap"><table class="num" id="tCrawl"></table></div>
+    <p class="note">
+      One chain of 10,000 tries per row, on the hill with standard deviation 1. For this curve the acceptance rate also has an exact formula,
+      <code>(2/&pi;) arctan(2/step)</code>, and the self-check compares it with every row.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 6 OF 11</p>
+    <h2>Measure what the draws are worth, not how many were accepted</h2>
+    <p>
+      An average of 10,000 independent draws from this hill is typically wrong by <span data-m="errFree">0.010</span>. I ran <span data-m="chains">100</span> chains per step size and measured
+      how wrong their averages really were. The tiny-step chains were off by <span data-m="errTiny">0.187</span>, which is what <span data-m="gotTiny">28</span> independent draws would give; the matrix says <span data-m="exTiny">24</span>.
+      That number is the <b>effective sample size</b>. The huge-step chains, refused <span data-m="refHuge">97%</span> of the time, were off by <span data-m="errHuge">0.071</span>,
+      worth <span data-m="gotHuge">201</span> as measured and <span data-m="exHuge">205</span> by the matrix. So a high acceptance rate is not a sign of health. It can simply mean that you never asked a hard question.
+    </p>
+    <div class="tblwrap"><table class="num" id="tNeed"></table></div>
+    <p class="note">
+      The worth belongs to the question, not only to the chain. For the average of x&sup2; the same tiny-step chain is worth <span data-m="square">45</span> draws instead of <span data-m="exTiny">24</span>,
+      because it learns how wide the hill is faster than it learns where the middle is.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 7 OF 11</p>
+    <h2>Neighbouring draws look alike, and that is the whole cost</h2>
+    <p>
+      Take each draw and the one 50 places later. With tiny steps they still resemble each other strongly: the correlation is <span data-m="lagTiny">0.76</span>.
+      With step 2.4 it is already down to <span data-m="lagMid">0.02</span> after 10 places. Add up these <b>autocorrelations</b> over all distances, double the sum, add 1,
+      and you get the number of tries that one independent draw costs: about <span data-m="tauTiny">427</span> tries with tiny steps, <span data-m="tauMid">4.4</span> with step 2.4
+      and <span data-m="tauHuge">49</span> with step 40. Divide 10,000 by it and you have the effective sample size. A program can estimate this from a single chain,
+      and that is the figure the Look tab shows.
+    </p>
+    <div class="tblwrap"><table class="num" id="tLags"></table></div>
+    <p class="note">
+      One chain of 100,000 tries per row. The estimate is least reliable exactly when you need it: <span data-m="owns">10</span> tiny-step chains, each really worth <span data-m="exTiny">24</span> draws,
+      reported anything from <span data-m="ownLow">18</span> to <span data-m="ownHigh">42</span>. Keeping only every tenth draw (thinning) does not help accuracy. At step 2.4 it turns <span data-m="exMid">2,275</span> into <span data-m="exThin">980</span>.
+      The Stan manual says the only reason to do it is to save memory.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 8 OF 11</p>
+    <h2>The 44% and 23% rules, and the conditions they come with</h2>
+    <p>
+      Two targets for the acceptance rate get quoted everywhere. The first, 0.234, is a limit as the number of unknowns goes to infinity,
+      proved in 1997 for smooth curves built from identical, independent pieces. The second, 0.44, is for one unknown, a normal curve and normal jumps.
+      The same review that gives it says the best rate can in principle be anything between 0 and 1. On my four curves the best rates are
+      <span data-m="bestHill">43%</span>, <span data-m="bestRate">40%</span>, <span data-m="bestNear">44%</span> and <span data-m="bestFar">13%</span>. The rule is also forgiving:
+      on the plain hill, anything from <span data-m="wideLo">20.5%</span> to <span data-m="wideHi">70.5%</span> keeps more than half of the best worth. Use it to rule out extremes, not to certify an answer.
+    </p>
+    <div class="grid2">
+      <div class="tblwrap"><table class="num" id="tBest" style="min-width:0"></table></div>
+      <div class="tblwrap"><table class="num" id="tDims" style="min-width:0"></table></div>
+    </div>
+    <p class="note">
+      Left: best step and acceptance rate by effective sample size, from the matrix script. The review scores by average squared jump, which is why its 44% and my <span data-m="bestHill">43%</span> differ slightly.
+      Right: a round normal target with step 2.4/&radic;d, measured here; the rate falls from <span data-m="dim1">44.1%</span> to <span data-m="dim100">23.7%</span> as unknowns are added. Sources are at the end of the Build tab.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 9 OF 11</p>
+    <h2>Throw away the walk in</h2>
+    <p>
+      You rarely know a good place to start. I started <span data-m="warmRuns">100</span> chains twenty standard deviations from the hill. With step 2.4 a typical chain needed <span data-m="warmHit">21</span> tries
+      to arrive, and those few far-out draws alone pulled the average of the first 1,000 to <span data-m="warmAll">0.23</span> when the truth is 0. Drop the first 500 and the error is <span data-m="warmLate">0.00</span>.
+      These dropped draws are called <b>warm-up</b> or burn-in. With step 0.1 the walk in took <span data-m="coldHit">764</span> tries, so dropping 500 left the average at <span data-m="coldLate">2.8</span>, still badly wrong.
+      Warm-up removes a bad start. It does not repair a bad step size.
+    </p>
+    <div class="tblwrap"><table class="num" id="tWarm"></table></div>
+    <p class="note">Averages over <span data-m="warmRuns">100</span> chains per row. If you already know a likely place, start there, and there is little to throw away.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 10 OF 11</p>
+    <h2>Run several chains and see whether they agree</h2>
+    <p>
+      One chain cannot tell you what it has missed, so run four from different places. If each has forgotten its start, their averages should differ no more than chance allows.
+      <b>R-hat</b> compares the spread between chains with the spread inside them, after cutting each chain in half so that a slow drift shows too. It is 1 when they agree, and a common cut-off is 1.01.
+      Four good chains passed <span data-m="goodPass">96</span> times out of <span data-m="goodRuns">100</span>. Four tiny-step chains typically gave <span data-m="tinyR">1.43</span> and passed <span data-m="tinyPass">0</span> of <span data-m="tinyRuns">50</span>,
+      although <span data-m="accTiny">97%</span> of their jumps were accepted. This check catches what the acceptance rate hides. The next step shows what it cannot catch.
+    </p>
+    <div class="tblwrap"><table class="num" id="tRhat"></table></div>
+    <p class="note">Every run is four chains of 1,500 tries with the first 500 dropped. The far hills sit at &minus;8 and +8.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 11 OF 11</p>
+    <h2>Two hills: every number looks healthy and half the answer is missing</h2>
+    <p>
+      Now the target has two equal hills far apart. With the textbook step size a chain accepts <span data-m="farAcc">44%</span> and reports <span data-m="farOwn">2,475</span> effective draws.
+      But <span data-m="farOne">60</span> of <span data-m="farChains">60</span> chains only ever saw one hill, so their averages are really worth <span data-m="farWorth">1</span> draw. By the matrix, the first visit to the other hill takes
+      about <span data-m="wait">3.3 million</span> tries. Start all four chains in the same hill and R-hat passes <span data-m="leftPass">96</span> of <span data-m="leftRuns">100</span> times, with half the probability missing.
+      Step size 16 accepts only <span data-m="farBigAcc">13%</span>, finds both hills every time and is worth <span data-m="farBig">485</span>. Yet its R-hat passes just <span data-m="bigPass">16</span> of <span data-m="bigRuns">100</span>,
+      because 1,000 draws a chain is still too few. The right sampler failed the test that the wrong one passed.
+    </p>
+    <div class="tblwrap"><table class="num" id="tFar"></table></div>
+    <p class="note">
+      With ten times more draws the step-16 chains pass <span data-m="longPass">20</span> of <span data-m="longRuns">20</span>, so R-hat was right to ask for more. If each start is a coin flip between the hills, all four land together one time in eight:
+      I saw <span data-m="coinFooled">21</span> silent failures in <span data-m="coinRuns">200</span> runs, where about <span data-m="coinWant">25</span> are expected. When the starts do split, R-hat shouts, but the pooled answer is still not usable.
+      In my first run three chains started left and one right. R-hat was <span data-m="coinR">7.6</span>, the right hill was given <span data-m="coinRight">25%</span> and the average was <span data-m="coinMean">−4.0</span>, which is a report about my starting points.
+    </p>
+    <h3>What this page does not cover</h3>
+    <p>
+      Almost everything here has one unknown, where a big enough jump can reach a second hill. With many unknowns a blind big jump almost never lands well, and people use tempering or better proposals instead.
+      I do not cover lopsided proposals (they need Hastings' correction), tuning the step while sampling, Gibbs sampling, or Hamiltonian Monte Carlo, the method Stan runs.
+      My R-hat is the older split version, and the 2021 paper in the sources recommends a rank-based one. And I could score everything only because I chose curves whose answers are known. With a real problem you do not get the black line.
+    </p>
+  </div>
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <p class="step">STEP 1 OF 9</p>
+    <h2>Random numbers you can replay</h2>
+    <p>
+      A sampler is hard to debug if every run differs, so the generator takes a seed and a stream number. Thousands of chains then get their own numbers and any one of them can be replayed.
+      Every block below is printed from the code this page is running, not retyped.
+    </p>
+    <pre id="codeRng"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 2 OF 9</p>
+    <h2>Write the target as a logarithm, without its constant</h2>
+    <p>
+      Heights far from the peak are too small for a normal number to hold, so work with their logarithms and subtract instead of dividing. A place the target forbids gets minus infinity, and is then always refused.
+      The two-hill version adds two exponentials without ever computing either one on its own.
+    </p>
+    <pre id="codeTarget"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 3 OF 9</p>
+    <h2>The algorithm</h2>
+    <p>
+      The loop is short. The line to look at is the last one inside it: without <code>forget</code>, a value is stored on every try, moved or not.
+      Comparing <code>log(coin)</code> with the difference of logs is the same test as comparing the coin with the ratio, and it needs no special case for uphill moves.
+    </p>
+    <pre id="codeMetropolis"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 4 OF 9</p>
+    <h2>Test it on something you can work out on paper</h2>
+    <p>
+      Three boxes with weights 1, 2 and 7. If your sampler does not give 10%, 20% and 70%, or if the traffic between two boxes is lopsided, stop here and find out why.
+      This test finds the forgotten-refusal bug at once: it gives <span data-m="bugA">25.0%</span>, <span data-m="bugB">37.5%</span> and <span data-m="bugC">37.5%</span>.
+    </p>
+    <pre id="codeBoxes"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 5 OF 9</p>
+    <h2>Effective sample size from one chain</h2>
+    <p>
+      The sum of autocorrelations has to stop somewhere, because far-off lags are only noise. This uses Geyer's rule, which the Stan manual also describes: add lags in pairs, stop when a pair drops below zero, and never let a pair rise.
+    </p>
+    <pre id="codeWorth"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 6 OF 9</p>
+    <h2>Check that estimate against reality</h2>
+    <p>
+      The honest way to learn what a chain is worth is to run many and see how far their averages fall from the truth. You can only do that when the truth is known, which is the reason to practise on curves like these.
+      Each chain here starts from a fair draw of the target, so warm-up plays no part.
+    </p>
+    <pre id="codeLab"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 7 OF 9</p>
+    <h2>Split R-hat</h2>
+    <p>
+      Cut each chain in half, take the variance between the pieces and the variance inside them, and combine. It costs almost nothing, so there is no reason to skip it.
+    </p>
+    <pre id="codeRhat"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 8 OF 9</p>
+    <h2>Work out where the buggy chain ends up</h2>
+    <p>
+      The forgetful chain is not random nonsense. It settles on the target multiplied by the chance of leaving each place, and that can be computed. This is the dashed red line on the Look tab.
+    </p>
+    <pre id="codeLeaky"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 9 OF 9</p>
+    <h2>Self-check</h2>
+    <p>Everything below runs in your browser when the page opens, on the same code as the demo.</p>
+    <div id="selftest"><p class="note" style="margin:0">Running the measurements&hellip;</p></div>
+    <h3>Sources</h3>
+    <p class="note" style="margin:0">
+      Roberts, Gelman and Gilks (1997), <a href="https://doi.org/10.1214/aoap/1034625254">Weak convergence and optimal scaling of random walk Metropolis algorithms</a>: the 0.234 result and its conditions.<br />
+      Sherlock, Fearnhead and Roberts (2010), <a href="https://arxiv.org/abs/1011.6217">The random walk Metropolis: linking theory and practice through a case study</a>: 0.44 for one dimension, and the warning that the rate is only a guide.<br />
+      Vehtari, Gelman, Simpson, Carpenter and B&uuml;rkner (2021), <a href="https://arxiv.org/abs/1903.08008">Rank-normalization, folding, and localization: an improved R-hat</a>: the 1.01 cut-off and four chains.<br />
+      <a href="https://mc-stan.org/docs/reference-manual/analysis.html">Stan reference manual, posterior analysis</a>: split R-hat, effective sample size and thinning.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap" style="padding-top:0;padding-bottom:0">
+    <p style="margin:0">
+      MLFromZero &middot; Day 85 &middot; MCMC with the Metropolis algorithm. All curves on this page are chosen examples and every run is seeded.
+      Previous: <a href="day84-kalman-filter.html">Day 84, the Kalman filter</a>.
+    </p>
+  </div>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// THE METROPOLIS ALGORITHM, IN ONE DIMENSION
+//
+// The job: draw samples from a curve f(x) that can be evaluated at any
+// point, but whose total area is unknown. Repeat:
+//
+//   PROPOSE   y = x + step * (a random normal number)
+//   COMPARE   accept y with probability min(1, f(y) / f(x))
+//   RECORD    the place you are standing on, moved or not
+//
+// The third line is where people go wrong: a refusal is recorded too.
+// The curves are examples I chose because their true averages are known,
+// so every answer can be scored. They are not data.
+// Every random number comes from a seed, and nothing reads the clock.
+// ======================================================================
+const ENGINE = (() => {
+
+  // ------------------------------------------------------ seeded numbers
+  // sfc32: 128 bits of state, so thousands of separate streams stay separate.
+  function rng(seed, stream) {
+    const s = Int32Array.of(seed, stream || 0, 0x9E3779B9, 1);
+    const next = () => {
+      const t = (s[0] + s[1] + s[3]) | 0;
+      s[3]++;
+      s[0] = s[1] ^ (s[1] >>> 9);
+      s[1] = s[2] + (s[2] << 3);
+      s[2] = ((s[2] << 21) | (s[2] >>> 11)) + t;
+      return (t >>> 0) / 4294967296;
+    };
+    for (let i = 0; i < 16; i++) next();
+    return next;
+  }
+  // Two normal numbers at a time, from a random point inside a circle
+  // (Marsaglia's polar method). The second one is kept for the next call.
+  function normals(r) {
+    const spare = new Float64Array(1);
+    let have = false;
+    return () => {
+      if (have) { have = false; return spare[0]; }
+      let u, v, d;
+      do { u = 2 * r() - 1; v = 2 * r() - 1; d = u * u + v * v; } while (d >= 1 || d === 0);
+      const k = Math.sqrt(-2 * Math.log(d) / d);
+      spare[0] = v * k; have = true;
+      return u * k;
+    };
+  }
+
+  // ------------------------------------------------------------- targets
+  // logf is all the algorithm ever sees, and it is missing its constant.
+  // pdf, mean, sd and draw are the answers, used only for scoring.
+  const bellLog = (x) => -x * x / 2;
+  const bell = (x) => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  function hills(gap) {
+    return {
+      logf: (x) => {
+        const a = -(x - gap) * (x - gap) / 2, b = -(x + gap) * (x + gap) / 2;
+        return Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
+      },
+      pdf: (x) => (bell(x - gap) + bell(x + gap)) / 2,
+      mean: 0, sd: Math.sqrt(1 + gap * gap),
+      draw: (r, z) => (r() < 0.5 ? -gap : gap) + z()
+    };
+  }
+  const TARGETS = {
+    hill: { logf: bellLog, pdf: bell, mean: 0, sd: 1, draw: (r, z) => z() },
+    rate: {
+      logf: (x) => (x > 0 ? 2 * Math.log(x) - x : -Infinity),
+      pdf: (x) => (x > 0 ? x * x * Math.exp(-x) / 2 : 0),
+      mean: 3, sd: Math.sqrt(3), draw: (r) => -Math.log((1 - r()) * (1 - r()) * (1 - r()))
+    },
+    near: hills(2),
+    far: hills(8)
+  };
+
+  // ------------------------------------------------------- the algorithm
+  // o.forget switches on the classic bug: refused tries are not recorded.
+  // o.log keeps every try, so the demo can show what happened.
+  function metropolis(logf, o) {
+    if (!(o.step > 0)) throw new Error("the step size must be positive");
+    const r = rng(o.seed, o.stream), z = normals(r), out = new Float64Array(o.tries);
+    let x = o.start, here = logf(x), moved = 0, kept = 0;
+    if (!(here > -Infinity)) throw new Error("start somewhere the target allows");
+    for (let t = 0; t < o.tries; t++) {
+      const y = x + o.step * z(), there = logf(y), coin = r();
+      const yes = Math.log(coin) < there - here;
+      if (o.log) o.log.push({ from: x, to: y, ratio: Math.exp(there - here), coin, yes });
+      if (yes) { x = y; here = there; moved++; }
+      if (yes || !o.forget) out[kept++] = x;
+    }
+    return { x: out.subarray(0, kept), moved, accept: moved / o.tries };
+  }
+
+  // -------------------------------------------- how much is a chain worth
+  function average(x) { let s = 0; for (const v of x) s += v; return s / x.length; }
+  // How strongly a draw resembles the draw `lag` places later, 1 to 0.
+  function autocorr(x, lag) {
+    const n = x.length, m = average(x);
+    let top = 0, all = 0;
+    for (let i = 0; i < n; i++) all += (x[i] - m) * (x[i] - m);
+    for (let i = 0; i + lag < n; i++) top += (x[i] - m) * (x[i + lag] - m);
+    return all > 0 ? top / all : 1;
+  }
+  // Effective sample size, from one chain alone. Far-off lags are pure noise,
+  // so stop at the first neighbouring pair that sums below zero, and never
+  // let a pair rise above the one before it.
+  function worth(x) {
+    const n = x.length, m = average(x), c = Float64Array.from(x, (v) => v - m);
+    const at = (k) => { let s = 0; for (let i = 0, j = k; j < n; i++, j++) s += c[i] * c[j]; return s; };
+    const all = at(0);
+    if (n < 4 || !(all > 0)) return NaN;
+    let tau = -1, last = Infinity;
+    for (let k = 0; k + 1 < n; k += 2) {
+      const pair = Math.min(last, ((k ? at(k) : all) + at(k + 1)) / all);
+      if (pair <= 0) break;
+      tau += 2 * pair; last = pair;
+    }
+    return n / Math.max(tau, 1 / n);
+  }
+  // Split R-hat: cut every chain in half, then compare the spread between
+  // the pieces with the spread inside them. 1 means they agree.
+  function rhat(chains) {
+    const parts = [];
+    for (const c of chains) { const h = c.length >> 1; parts.push(c.subarray(0, h), c.subarray(c.length - h)); }
+    const n = parts[0].length, mean = parts.map(average), grand = average(mean);
+    const inside = average(parts.map((p, i) => { let s = 0; for (const v of p) s += (v - mean[i]) * (v - mean[i]); return s / (n - 1); }));
+    let between = 0;
+    for (const m of mean) between += (m - grand) * (m - grand);
+    between *= n / (parts.length - 1);
+    return Math.sqrt(((n - 1) / n * inside + between / n) / inside);
+  }
+
+  // The wrong curve that the forgetful chain settles on: the target times
+  // the chance of leaving each place. Worked out on a grid of proposals.
+  function leakyCurve(T, step, xs) {
+    const leave = (x) => {
+      let s = 0;
+      for (let i = -300; i < 300; i++) { const z = (i + 0.5) / 40; s += bell(z) / 40 * Math.min(1, Math.exp(T.logf(x + step * z) - T.logf(x))); }
+      return s;
+    };
+    const raw = xs.map((x) => (T.pdf(x) > 1e-12 ? T.pdf(x) * leave(x) : 0)), area = raw.reduce((s, v) => s + v, 0) * (xs[1] - xs[0]);
+    return raw.map((v) => v / area);
+  }
+
+  // Three boxes that should be visited 10%, 20% and 70% of the time.
+  const BOXES = [1, 2, 7];
+  function threeBoxes(tries, forget, seed) {
+    const r = rng(seed), visits = [0, 0, 0], moves = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    let at = 0;
+    for (let t = 0; t < tries; t++) {
+      const to = (at + (r() < 0.5 ? 1 : 2)) % 3;
+      const yes = r() < BOXES[to] / BOXES[at];
+      if (yes) { moves[at][to]++; at = to; }
+      if (yes || !forget) visits[at]++;
+    }
+    const all = visits[0] + visits[1] + visits[2];
+    return { share: visits.map((v) => v / all), moves };
+  }
+
+  // The same rule in d dimensions on a round normal target, acceptance only.
+  function acceptIn(d, step, tries, seed) {
+    const r = rng(seed, d), z = normals(r), x = Array.from({ length: d }, z), y = new Array(d);
+    let moved = 0;
+    for (let t = 0; t < tries; t++) {
+      let diff = 0;
+      for (let i = 0; i < d; i++) { y[i] = x[i] + step * z(); diff += (x[i] * x[i] - y[i] * y[i]) / 2; }
+      if (Math.log(r()) < diff) { for (let i = 0; i < d; i++) x[i] = y[i]; moved++; }
+    }
+    return moved / tries;
+  }
+
+  // ================================================================ labs
+  // Each measurement runs once and is remembered. The heavy ones are split
+  // into parts so that the page never freezes.
+  const memo = {};
+  const once = (key, f) => (key in memo ? memo[key] : (memo[key] = f()));
+  const middle = (a, q) => a.slice().sort((x, y) => x - y)[Math.round(q * (a.length - 1))];
+  const SEED = 20260098, N = 10000;
+  const HILL_STEPS = [0.1, 1, 2.4, 6, 40], FAR_STEPS = [2.4, 6, 16];
+  const PARTS = { hill: 10, far: 6 }, PER = 10;
+
+  // From a separate script: the same chain written as a matrix over a fine
+  // grid and solved, with no random numbers. Pasted in, not computed here.
+  const EXACT = {
+    hill: { 0.1: 23.93, 1: 1205, 2.4: 2275, 6: 1373, 40: 204.53 },
+    far: { 2.4: 1.018, 6: 74.2, 16: 485.4 },
+    tau: { 0.1: 427.04, 2.4: 4.397, 40: 49.02 },
+    square: 44.6,       // step 0.1 again, but for the average of x squared
+    thinned: 980,       // step 2.4, keeping every tenth of 10,000 draws
+    wait: 3300000,      // tries before a step-2.4 chain first reaches the far hill
+    best: {             // best step size, acceptance rate there, worth of 10,000
+      hill: [2.46, 0.4345, 2276], rate: [4.1, 0.4022, 1614], near: [4.49, 0.4423, 1950], far: [16, 0.1275, 485]
+    }
+  };
+
+  // Ten chains of 10,000 tries, each started from a fair draw of the target.
+  // Keeps each chain's average, its acceptance rate and, for the first one,
+  // what the chain says about itself (that estimate is slow to compute).
+  function labPart(name, step, part) {
+    return once("part " + name + step + "/" + part, () => {
+      const T = TARGETS[name], out = [];
+      for (let i = 0; i < PER; i++) {
+        const id = part * PER + i, r = rng(SEED ^ 0x5bd1e995, id);
+        const c = metropolis(T.logf, { step, start: T.draw(r, normals(r)), tries: N, seed: SEED + Math.round(step * 10), stream: id });
+        let right = 0, tenth = 0;
+        for (let k = 0; k < N; k++) { if (c.x[k] > 0) right++; if (k % 10 === 9) tenth += c.x[k]; }
+        out.push({ mean: average(c.x), tenth: tenth / (N / 10), accept: c.accept, right: right / N, own: i ? null : worth(c.x) });
+      }
+      return out;
+    });
+  }
+  // Worth, by definition: how many independent draws would give an average
+  // that is off by as much as these chains' averages really are.
+  function labStep(name, step) {
+    return once("step " + name + step, () => {
+      const T = TARGETS[name], all = [];
+      for (let p = 0; p < PARTS[name]; p++) all.push(...labPart(name, step, p));
+      const miss = (key) => average(all.map((c) => (c[key] - T.mean) * (c[key] - T.mean)));
+      const own = all.filter((c) => c.own !== null).map((c) => c.own);
+      return {
+        step, chains: all.length, accept: average(all.map((c) => c.accept)), error: Math.sqrt(miss("mean")),
+        worth: T.sd * T.sd / miss("mean"), thinned: T.sd * T.sd / miss("tenth"),
+        own: middle(own, 0.5), ownLow: Math.min(...own), ownHigh: Math.max(...own), owns: own.length,
+        oneSide: all.filter((c) => c.right === 0 || c.right === 1).length
+      };
+    });
+  }
+
+  // One chain per step size: how far a try moves it, and its longest wait.
+  function labCrawl() {
+    return once("crawl", () => HILL_STEPS.map((step) => {
+      const x = metropolis(bellLog, { step, start: 0, tries: N, seed: SEED, stream: 5 }).x;
+      let sq = 0, run = 0, wait = 0;
+      for (let i = 1; i < N; i++) { const d = x[i] - x[i - 1]; sq += d * d; run = d === 0 ? run + 1 : 0; wait = Math.max(wait, run); }
+      return { step, jump: Math.sqrt(sq / (N - 1)), wait };
+    }));
+  }
+
+  // The bug, against the right way, on 100,000 tries each.
+  const FORGET = [["hill", 1], ["hill", 2.4], ["hill", 15], ["rate", 1], ["rate", 4], ["rate", 40]];
+  function labForget(i) {
+    return once("forget" + i, () => {
+      const [name, step] = FORGET[i], T = TARGETS[name], row = { name, step };
+      for (const forget of [false, true]) {
+        const c = metropolis(T.logf, { step, start: T.mean, tries: 100000, seed: SEED, stream: 77 + i, forget }), m = average(c.x);
+        let v = 0, out = 0;
+        for (const x of c.x) { v += (x - m) * (x - m); if (Math.abs(x - T.mean) > 2 * T.sd) out++; }
+        row[forget ? "bug" : "right"] = { mean: m, sd: Math.sqrt(v / c.x.length), out: out / c.x.length, n: c.x.length };
+      }
+      const h = 0.05, lo = T.mean - 9 * T.sd, xs = Array.from({ length: Math.round(22 * T.sd / h) }, (_, k) => lo + (k + 0.5) * h);
+      const p = leakyCurve(T, step, xs), sum = (f) => xs.reduce((s, x, k) => s + p[k] * h * f(x), 0), mean = sum((x) => x);
+      row.curve = { mean, sd: Math.sqrt(sum((x) => (x - mean) * (x - mean))), out: sum((x) => (Math.abs(x - T.mean) > 2 * T.sd ? 1 : 0)) };
+      return row;
+    });
+  }
+
+  // How alike two draws are, k places apart, in one chain of 100,000.
+  const LAGS = [1, 2, 5, 10, 50, 100, 500];
+  function labLags(step) {
+    return once("lags" + step, () => {
+      const x = metropolis(bellLog, { step, start: 0, tries: 100000, seed: SEED, stream: 9 }).x;
+      return LAGS.map((k) => autocorr(x, k));
+    });
+  }
+
+  // 100 chains started 20 standard deviations away from the hill.
+  const WARM = 100;
+  function labWarm(step) {
+    return once("warm" + step, () => {
+      const all = [], late = [], tail = [], hit = [];
+      for (let i = 0; i < WARM; i++) {
+        const x = metropolis(bellLog, { step, start: 20, tries: 2000, seed: SEED ^ 0x1234567, stream: i }).x;
+        all.push(average(x.subarray(0, 1000))); late.push(average(x.subarray(500, 1000))); tail.push(average(x.subarray(1000)));
+        const k = x.findIndex((v) => Math.abs(v) < 2);
+        hit.push(k < 0 ? 2000 : k + 1);
+      }
+      return { step, all: average(all), late: average(late), tail: average(tail), hit: middle(hit, 0.5) };
+    });
+  }
+
+  // Repeats of: run four chains for 1,500 tries, drop the first 500, take R-hat.
+  const RHAT = {
+    good: { name: "hill", step: 2.4, reps: 4, from: () => [-10, -3, 3, 10] },
+    tiny: { name: "hill", step: 0.1, reps: 2, from: () => [-10, -3, 3, 10] },
+    left: { name: "far", step: 2.4, reps: 4, from: () => [-8, -8, -8, -8] },
+    split: { name: "far", step: 2.4, reps: 2, from: () => [-8, -8, 8, 8] },
+    coin: { name: "far", step: 2.4, reps: 8, from: (r) => [0, 0, 0, 0].map(() => (r() < 0.5 ? -8 : 8)) },
+    big: { name: "far", step: 16, reps: 4, from: () => [-8, -8, -8, -8] },
+    long: { name: "far", step: 16, reps: 4, from: () => [-8, -8, -8, -8], tries: 10500, per: 5 }
+  };
+  function rhatPart(key, part) {
+    return once("rhat " + key + part, () => {
+      const c = RHAT[key], T = TARGETS[c.name], per = c.per || 25, out = [];
+      for (let i = per * part; i < per * part + per; i++) {
+        const from = c.from(rng(SEED ^ 0x77777, i));
+        const four = from.map((start, j) => metropolis(T.logf, { step: c.step, start, tries: c.tries || 1500, seed: SEED + 1000 + Object.keys(RHAT).indexOf(key), stream: 4 * i + j }).x.subarray(500));
+        const right = average(four.map((x) => x.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) / x.length));
+        out.push({ r: rhat(four), right, mean: average(four.map(average)) });
+      }
+      return out;
+    });
+  }
+  function labRhat(key) {
+    return once("rhat " + key, () => {
+      const all = [];
+      for (let p = 0; p < RHAT[key].reps; p++) all.push(...rhatPart(key, p));
+      const R = all.map((a) => a.r), pass = all.filter((a) => a.r < 1.01);
+      return { runs: all.length, mid: middle(R, 0.5), low: middle(R, 0.05), high: middle(R, 0.95), pass: pass.length,
+        fooled: pass.filter((a) => a.right === 0 || a.right === 1).length, right: average(all.map((a) => a.right)), first: all[0] };
+    });
+  }
+
+  const DIMS = [1, 2, 5, 10, 30, 100];
+  function labDim(d) { return once("dim" + d, () => acceptIn(d, 2.4 / Math.sqrt(d), d > 10 ? 10000 : 40000, SEED)); }
+
+  // The missing constant is irrelevant: multiply the curve by anything.
+  function labConstant() {
+    return once("constant", () => {
+      const run = (c) => metropolis((x) => TARGETS.rate.logf(x) + c, { step: 4, start: 3, tries: N, seed: SEED }).x;
+      const base = run(0);
+      return [["1/2, so the area is 1", Math.log(0.5)], ["1, so the area is 2", 0], ["a million", Math.log(1e6)], ["10 to the minus 300", -300 * Math.LN10]].map(([name, c]) => {
+        const x = run(c);
+        return { name, same: x.reduce((n, v, i) => n + (v === base[i] ? 1 : 0), 0), mean: average(x) };
+      });
+    });
+  }
+  function labBoxes() { return once("boxes", () => ({ right: threeBoxes(100000, false, SEED), bug: threeBoxes(100000, true, SEED) })); }
+
+  // Every number quoted in the text of this page, formatted from the
+  // measurements above. The self-check compares the text with this.
+  function facts() {
+    return once("facts", () => {
+      const f = (x, d) => x.toFixed(d || 0), pct = (x, d) => (100 * x).toFixed(d || 0) + "%", big = (x) => Math.round(x).toLocaleString("en-US");
+      const H = (s) => labStep("hill", s), F = (s) => labStep("far", s), warm = labWarm(2.4), cold = labWarm(0.1);
+      const B = labBoxes(), G = FORGET.map((_, i) => labForget(i)), R = {}, crawl = labCrawl(), con = labConstant();
+      for (const k in RHAT) R[k] = labRhat(k);
+      return {
+        seed: String(SEED), accTiny: pct(H(0.1).accept), refHuge: pct(1 - H(40).accept), accMid: pct(H(2.4).accept),
+        accTiny1: pct(H(0.1).accept, 1), accHuge1: pct(H(40).accept, 1),
+        exTiny: f(EXACT.hill[0.1]), exHuge: f(EXACT.hill[40]), exMid: big(EXACT.hill[2.4]), times: f(EXACT.hill[40] / EXACT.hill[0.1], 1),
+        hundred: f(EXACT.hill[2.4] / EXACT.hill[0.1]), chains: String(H(0.1).chains), square: f(EXACT.square), wobble: pct(Math.sqrt(2 / H(0.1).chains)),
+        errTiny: f(H(0.1).error, 3), errHuge: f(H(40).error, 3), gotTiny: f(H(0.1).worth), gotHuge: f(H(40).worth), errFree: f(1 / Math.sqrt(N), 3),
+        tauTiny: f(EXACT.tau[0.1]), tauMid: f(EXACT.tau[2.4], 1), tauHuge: f(EXACT.tau[40]),
+        ownLow: f(H(0.1).ownLow), ownHigh: f(H(0.1).ownHigh), owns: String(H(0.1).owns), exThin: f(EXACT.thinned),
+        jumpTiny: f(crawl[0].jump, 2), waitHuge: String(crawl[4].wait), jumpHuge: f(crawl[4].jump, 2), jumpMid: f(crawl[2].jump, 2),
+        lagTiny: f(labLags(0.1)[4], 2), lagMid: f(labLags(2.4)[3], 2),
+        same: big(con[0].same),
+        boxA: pct(B.right.share[0], 1), boxB: pct(B.right.share[1], 1), boxC: pct(B.right.share[2], 1),
+        bugA: pct(B.bug.share[0], 1), bugB: pct(B.bug.share[1], 1), bugC: pct(B.bug.share[2], 1),
+        ac: big(B.right.moves[0][2]), ca: big(B.right.moves[2][0]),
+        rateBug: f(G[4].bug.mean, 2), rateRight: f(G[4].right.mean, 2), tailBug: pct(G[2].bug.out, 1), tailRight: pct(G[2].right.out, 1), hillBugMean: f(G[2].bug.mean, 2),
+        smallBug: f(G[0].curve.sd, 2),
+        warmRuns: String(WARM), warmHit: String(warm.hit), warmAll: f(warm.all, 2), warmLate: f(Math.abs(warm.late), 2), coldHit: String(cold.hit), coldLate: f(cold.late, 1),
+        goodPass: String(R.good.pass), goodRuns: String(R.good.runs), tinyR: f(R.tiny.mid, 2), tinyPass: String(R.tiny.pass), tinyRuns: String(R.tiny.runs),
+        leftPass: String(R.left.pass), leftRuns: String(R.left.runs), bigPass: String(R.big.pass), bigRuns: String(R.big.runs), longPass: String(R.long.pass), longRuns: String(R.long.runs),
+        coinFooled: String(R.coin.fooled), coinRuns: String(R.coin.runs), coinWant: f(R.coin.runs / 8),
+        coinR: f(R.coin.first.r, 1), coinRight: pct(R.coin.first.right), coinMean: f(R.coin.first.mean, 1).replace("-", "\u2212"),
+        farAcc: pct(F(2.4).accept), farOwn: big(F(2.4).own), farWorth: f(F(2.4).worth), farChains: String(F(2.4).chains), farOne: String(F(2.4).oneSide),
+        farBigAcc: pct(F(16).accept), farBig: f(EXACT.far[16]), wait: f(EXACT.wait / 1e6, 1) + " million",
+        bestHill: pct(EXACT.best.hill[1]), bestRate: pct(EXACT.best.rate[1]), bestNear: pct(EXACT.best.near[1]), bestFar: pct(EXACT.best.far[1]),
+        dim1: pct(labDim(1), 1), dim100: pct(labDim(100), 1),
+        wideLo: pct(H(6).accept, 1), wideHi: pct(H(1).accept, 1)
+      };
+    });
+  }
+
+  return { rng, normals, bell, TARGETS, metropolis, average, autocorr, worth, rhat, leakyCurve, BOXES, threeBoxes, acceptIn,
+           SEED, N, HILL_STEPS, FAR_STEPS, PARTS, PER, EXACT, FORGET, LAGS, RHAT, DIMS, WARM,
+           labPart, labStep, labCrawl, labForget, labLags, labWarm, rhatPart, labRhat, labDim, labConstant, labBoxes, facts };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+function showTab(name) {
+  for (const t of ["look", "und", "build"]) document.getElementById(t).classList.toggle("hidden", t !== name);
+  document.getElementById("tabLook").classList.toggle("tab-active", name === "look");
+  document.getElementById("tabUnd").classList.toggle("tab-active", name === "und");
+  document.getElementById("tabBuild").classList.toggle("tab-active", name === "build");
+}
+const el = (id) => document.getElementById(id);
+function table(id, head, rows) {
+  el(id).innerHTML =
+    "<tr>" + head.map((h) => "<th>" + h + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr" + (r.cls ? ' class="' + r.cls + '"' : "") + ">" +
+      r.cells.map((c, i) => "<td" + (i === 0 ? ' class="txt"' : "") + ">" + c + "</td>").join("") + "</tr>").join("");
+}
+function selfCheckPanel(fn) {
+  const out = []; let n = 0, bad = 0;
+  const t = (label, cond, detail = "") => {
+    n += 1;
+    if (!cond) { bad += 1; console.error("self-check failed: " + label + " | " + detail); }
+    out.push('<div><span class="' + (cond ? "ok" : "warn") + '">' + (cond ? "PASS" : "FAIL") +
+      '</span><span>' + label + '</span><span class="m">' + detail + "</span></div>");
+  };
+  fn(t);
+  el("selftest").innerHTML =
+    '<p class="note" style="margin:0 0 8px"><b class="' + (bad ? "warn" : "ok") + '">' +
+    (bad ? "FAILED &mdash; " + bad + " of " + n + " checks failing" : "PASSED &mdash; " + n + " checks, all passing") +
+    "</b>.</p>" + out.join("");
+}
+const fx = (x, d) => (Number(x.toFixed(d)) === 0 ? 0 : x).toFixed(d).replace("-", "−");
+const big = (x) => Math.round(x).toLocaleString("en-US");
+const pct = (x, d) => (100 * x).toFixed(d || 0) + "%";
+const pill = (kind, text) => '<span class="pill ' + kind + '">' + text + "</span>";
+
+// ================================================================ LOOK
+const PURPLE = "#9333ea", BAR = "#d8b4fe", RED = "#dc2626", GREEN = "#15803d", INK = "#0f172a";
+const { TARGETS, N } = ENGINE;
+// what each curve is called, the stretch of x shown, and the range of starting points
+const SHOW = {
+  hill: { name: "One hill", view: [-5, 5], from: [-20, 20], home: 0 },
+  rate: { name: "Lopsided, with an edge at 0", view: [0, 14], from: [0.25, 20.25], home: 3 },
+  near: { name: "Two hills, close", view: [-7, 7], from: [-20, 20], home: -2 },
+  far: { name: "Two hills, far apart", view: [-13, 13], from: [-20, 20], home: -8 }
+};
+const PRESETS = [
+  ["Tiny steps", { target: "hill", step: 0.1, start: 0 }],
+  ["About right", { target: "hill", step: 2.4, start: 0 }],
+  ["Huge steps", { target: "hill", step: 40, start: 0 }],
+  ["Bad starting point", { target: "hill", step: 0.4, start: 20 }],
+  ["Refusals not counted", { target: "rate", step: 4, start: 3, count: false }],
+  ["Stuck in one hill", { target: "far", step: 2.4, start: -8 }],
+  ["Bigger steps, both hills", { target: "far", step: 16, start: -8 }]
+];
+const demo = { target: "hill", step: 0.1, start: 0, count: true, stream: 0, k: N, play: 0 };
+// the step slider is logarithmic, 20 notches per factor of ten, from 0.05 to 50
+const stepOf = (i) => +(0.05 * Math.pow(10, i / 20)).toPrecision(2), notch = (s) => Math.round(20 * Math.log10(s / 0.05));
+const BINS = 50;
+let run = null;
+
+function sample() {
+  const log = [], c = ENGINE.metropolis(TARGETS[demo.target].logf, { step: demo.step, start: demo.start, tries: N, seed: ENGINE.SEED, stream: 500 + demo.stream, forget: !demo.count, log });
+  const seen = new Uint32Array(N + 1);              // draws recorded after k tries
+  for (let k = 0; k < N; k++) seen[k + 1] = seen[k] + (demo.count || log[k].yes ? 1 : 0);
+  run = { x: c.x, log, seen };
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const NAMES = { pHist: "Histogram of the draws against the true curve", pTrace: "The value of each draw in order", pLag: "Autocorrelation of the draws by distance" };
+function plot(host, height, xr, yr, xt, yt, body) {
+  const W = Math.max(240, Math.round(el(host).clientWidth || 520)), L = 40, R = 8, top = 8, B = 20;
+  const x = (v) => L + (W - L - R) * (v - xr[0]) / (xr[1] - xr[0]), y = (v) => top + (height - top - B) * (yr[1] - v) / (yr[1] - yr[0]);
+  const lab = (v) => (Math.abs(v) >= 1000 ? big(v) : String(+v.toFixed(2)).replace("-", "−"));
+  let g = "";
+  for (const v of yt) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="' + (v === 0 ? "#cbd5e1" : "#e8edf4") + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + lab(v) + "</text>";
+  for (const v of xt) g += '<text x="' + x(v).toFixed(1) + '" y="' + (height - 5) + '" text-anchor="' + (x(v) > W - 24 ? "end" : "middle") + '">' + lab(v) + "</text>";
+  el(host).innerHTML = '<svg viewBox="0 0 ' + W + " " + height + '" height="' + height + '" role="img" aria-label="' + NAMES[host] + '">' + g + body(x, y) + "</svg>";
+  el(host)._at = (px) => xr[0] + (px - L) / (W - L - R) * (xr[1] - xr[0]);
+}
+function ticks(lo, hi, want) {
+  const raw = (hi - lo) / want, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const st = [1, 2, 5, 10].map((m) => m * p).find((v) => v >= raw), out = [];
+  for (let i = Math.ceil(lo / st - 1e-9); i * st <= hi + 1e-9; i++) out.push(i * st);
+  return out;
+}
+const path = (pts) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+const stroke = (d, colour, width, dash) => '<path d="' + d + '" fill="none" stroke="' + colour + '" stroke-width="' + width + '" stroke-linejoin="round"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>";
+
+// Draws per bin, the true share of each bin, and how much truth sits in empty bins.
+function binned(x) {
+  const [lo, hi] = SHOW[demo.target].view, w = (hi - lo) / BINS, n = new Float64Array(BINS), T = TARGETS[demo.target];
+  for (const v of x) { const b = Math.floor((v - lo) / w); if (b >= 0 && b < BINS) n[b]++; }
+  const truth = Array.from({ length: BINS }, (_, b) => { let s = 0; for (let i = 0; i < 8; i++) s += T.pdf(lo + w * (b + (i + 0.5) / 8)) * w / 8; return s; });
+  return { lo, hi, w, n, truth, never: truth.reduce((s, v, b) => s + (n[b] ? 0 : v), 0) };
+}
+
+let lastWorth = NaN, lastRho = [];
+function renderDemo(quick) {
+  const T = TARGETS[demo.target], S = SHOW[demo.target], k = demo.k, x = run.x.subarray(0, run.seen[k]), n = x.length;
+  let yes = 0;
+  for (let i = 0; i < k; i++) if (run.log[i].yes) yes++;
+  el("sStep").value = notch(demo.step); el("oStep").textContent = String(demo.step);
+  el("sStart").value = Math.round(80 * (demo.start - S.from[0]) / (S.from[1] - S.from[0])); el("oStart").textContent = fx(demo.start, demo.start % 1 ? 1 : 0);
+  el("cCount").checked = demo.count; el("legBug").style.display = demo.count ? "none" : "";
+  el("bPlay").textContent = demo.play ? "Pause" : k > 0 && k < N ? "Carry on" : "Play from the start";
+  document.querySelectorAll("#chips button").forEach((b, i) => { const p = { count: true, ...PRESETS[i][1] }; b.setAttribute("aria-pressed", String(Object.keys(p).every((q) => p[q] === demo[q]))); });
+  document.querySelectorAll("#targets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === demo.target)));
+
+  // histogram against the truth
+  const b = binned(x), xs = Array.from({ length: 241 }, (_, i) => b.lo + (b.hi - b.lo) * i / 240), top = Math.max(...xs.map(T.pdf));
+  const dens = Array.from(b.n, (v) => (n ? v / n / b.w : 0)), hi = clamp(1.06 * Math.max(...dens), 1.12 * top, 2.4 * top);
+  const last = k < N && k > 0 ? run.log[k - 1] : null;
+  plot("pHist", 230, [b.lo, b.hi], [0, hi], ticks(b.lo, b.hi, 6), ticks(0, hi, 4), (X, Y) => {
+    let g = "";
+    dens.forEach((v, i) => { if (v) g += '<rect x="' + (X(b.lo + i * b.w) + 0.5).toFixed(1) + '" y="' + Y(Math.min(v, hi)).toFixed(1) + '" width="' + (X(b.lo + b.w) - X(b.lo) - 1).toFixed(1) + '" height="' + (Y(0) - Y(Math.min(v, hi))).toFixed(1) + '" fill="' + BAR + '"/>'; });
+    g += stroke(path(xs.map((v) => [X(v), Y(T.pdf(v))])), INK, 2);
+    if (!demo.count) {
+      const lx = xs.slice(1).map((v) => v - (b.hi - b.lo) / 480), bug = ENGINE.leakyCurve(T, demo.step, lx);
+      g += stroke(path(lx.map((v, i) => [X(v), Y(Math.min(hi, bug[i]))])), RED, 2, "6 4");
+    }
+    if (last) {
+      const c = last.yes ? GREEN : RED, at = (v) => [X(clamp(v, b.lo, b.hi)).toFixed(1), Y(T.pdf(v)).toFixed(1)], a = at(last.from), z = at(last.to);
+      g += '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + z[0] + '" y2="' + z[1] + '" stroke="' + c + '" stroke-width="1.5" stroke-dasharray="4 3"/>' +
+        '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="5" fill="' + PURPLE + '"/><circle cx="' + z[0] + '" cy="' + z[1] + '" r="5" fill="#fff" stroke="' + c + '" stroke-width="2.5"/>';
+    }
+    return g;
+  });
+
+  // the path. With thousands of draws, keep the lowest and highest of each pixel column.
+  let lo = b.lo, up = b.hi;
+  for (const v of x) { if (v < lo) lo = v; if (v > up) up = v; }
+  const span = Math.max(50, n);
+  plot("pTrace", 230, [1, span], [lo, up], ticks(1, span, 4).filter((v) => v >= 1), ticks(lo, up, 5), (X, Y) => {
+    const pts = [], col = Math.max(1, Math.floor(n / 500));
+    for (let i = 0; i < n; i += col) {
+      if (col === 1) { pts.push([X(i + 1), Y(x[i])]); continue; }
+      let mn = i, mx = i;
+      for (let j = i; j < Math.min(n, i + col); j++) { if (x[j] < x[mn]) mn = j; if (x[j] > x[mx]) mx = j; }
+      for (const j of mn < mx ? [mn, mx] : [mx, mn]) pts.push([X(j + 1), Y(x[j])]);
+    }
+    const dots = n < 60 ? pts.map((p) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.2" fill="' + PURPLE + '"/>').join("") : "";
+    return pts.length ? stroke(path(pts), PURPLE, n > 300 ? 1 : 1.6) + dots : "";
+  });
+
+  // the costly readouts are refreshed less often while playing
+  if (!quick) {
+    lastWorth = n > 20 ? ENGINE.worth(x) : NaN;
+    lastRho = [];
+    for (let i = 0; i <= 100 && i < n - 1; i += 2) lastRho.push([i, ENGINE.autocorr(x, i)]);
+    plot("pLag", 96, [0, 101], [-0.25, 1], [0, 20, 40, 60, 80, 100], [0, 0.5, 1], (X, Y) => lastRho.map(([i, r]) => {
+      const a = Y(0), z = Y(clamp(r, -0.25, 1));
+      return '<rect x="' + X(i).toFixed(1) + '" y="' + Math.min(a, z).toFixed(1) + '" width="' + (X(1.2) - X(0)).toFixed(1) + '" height="' + Math.max(1, Math.abs(a - z)).toFixed(1) + '" fill="' + PURPLE + '"/>';
+    }).join(""));
+  }
+  const mean = n ? ENGINE.average(x) : NaN, say = (v) => (v >= 100 ? big(v) : v.toFixed(v < 10 ? 1 : 0));
+  el("stats").innerHTML = [
+    [k ? pct(yes / k, 1) : "–", "of " + big(k) + " jumps accepted"],
+    [lastWorth > 0 ? say(Math.min(lastWorth, n)) : "–", "independent draws' worth, by its own estimate, from " + big(n) + " recorded"],
+    [n ? fx(mean, 2) : "–", "average so far (the truth is " + T.mean + ")"],
+    [n ? pct(b.never, b.never < 0.0995 ? 1 : 0) : "–", "of the true probability lies where no draw has landed"]
+  ].map(([a, c]) => "<div><b>" + a + "</b><span>" + c + "</span></div>").join("");
+  el("verdict").innerHTML = k < N ? pill("mid", "step by step") + " " + (last ? describe(k) : "No tries yet.")
+    : b.never > 0.2 ? pill("bad", pct(b.never) + " missed") + " The chain cannot know this" + (lastWorth > 500 ? ". Its own numbers look healthy, and only the black line gives it away." : ", and only the black line gives it away.")
+    : !demo.count ? pill("bad", "wrong curve") + " The bars settle on the red line, not the black one, and more tries will not change that."
+    : lastWorth < 250 ? pill("bad", yes / k > 0.5 ? "crawling" : "standing still") + (yes / k > 0.5 ? " Most jumps are accepted, and the chain barely gets anywhere." : " Most jumps are refused, so the same value is written down again and again.")
+    : pill("good", "mixing") + " The bars settle on the curve, and the chain forgets where it was after a short while.";
+}
+function describe(k) {
+  const t = run.log[k - 1], r = t.ratio;
+  return "Try " + big(k) + ": from " + fx(t.from, 2) + ", proposed " + fx(t.to, 2) + ". That is " +
+    (r === 0 ? "not allowed" : r >= 1 ? "at least as high" : r < 0.001 ? "less than 0.001 times as high" : r.toFixed(3) + " times as high") +
+    (r < 1 && r > 0 ? ", the coin said " + t.coin.toFixed(3) : "") + ": " +
+    (t.yes ? "<b>accepted</b>, record " + fx(t.to, 2) : "<b>refused</b>, " + (demo.count ? "record " + fx(t.from, 2) + " again" : "record nothing")) + ".";
+}
+function reset() { demo.play = 0; demo.k = N; sample(); renderDemo(); }
+function tick() {
+  if (!demo.play) return;
+  demo.play++;
+  // slow for the first forty tries, then about 4% more per frame
+  if (demo.k < 12 ? demo.play % 14 === 0 : demo.k < 40 ? demo.play % 5 === 0 : true) {
+    demo.k = Math.min(N, demo.k + Math.max(1, Math.floor(demo.k * 0.04)));
+    if (demo.k === N) demo.play = 0;
+    renderDemo(demo.k > 200 && demo.k < N && demo.play % 8 !== 0);
+  }
+  if (demo.play) requestAnimationFrame(tick);
+}
+PRESETS.forEach(([name, set]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = name;
+  b.addEventListener("click", () => { Object.assign(demo, { count: true, stream: 0 }, set); reset(); });
+  el("chips").appendChild(b);
+});
+for (const key in SHOW) {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.t = key; b.textContent = SHOW[key].name;
+  b.addEventListener("click", () => { demo.target = key; demo.start = SHOW[key].home; reset(); });
+  el("targets").appendChild(b);
+}
+el("sStep").addEventListener("input", () => { demo.step = stepOf(+el("sStep").value); reset(); });
+el("sStart").addEventListener("input", () => { const [a, z] = SHOW[demo.target].from; demo.start = +(a + (z - a) * el("sStart").value / 80).toFixed(2); reset(); });
+el("cCount").addEventListener("change", () => { demo.count = el("cCount").checked; reset(); });
+el("bAll").addEventListener("click", reset);
+el("bSeed").addEventListener("click", () => { demo.stream++; reset(); });
+el("bOne").addEventListener("click", () => { demo.play = 0; demo.k = demo.k >= N ? 1 : demo.k + 1; renderDemo(); });
+el("bPlay").addEventListener("click", () => {
+  if (demo.play) { demo.play = 0; renderDemo(); return; }
+  if (demo.k >= N) demo.k = 0;
+  demo.play = 1; renderDemo(); requestAnimationFrame(tick);
+});
+function probe(ev) {
+  const host = ev.currentTarget, svg = host.firstChild, r = svg.getBoundingClientRect(), n = run.seen[demo.k];
+  const v = host._at((ev.clientX - r.left) * svg.viewBox.baseVal.width / r.width);
+  if (!n) return;
+  if (host.id === "pHist") {
+    const b = binned(run.x.subarray(0, n)), i = clamp(Math.floor((v - b.lo) / b.w), 0, BINS - 1);
+    el("probe").innerHTML = "<b>" + fx(b.lo + i * b.w, 2) + " to " + fx(b.lo + (i + 1) * b.w, 2) + "</b> &middot; " + pct(b.n[i] / n, 2) + " of the draws (" + big(b.n[i]) + ") &middot; the true share is " + pct(b.truth[i], 2);
+  } else if (host.id === "pTrace") {
+    const i = clamp(Math.round(v), 1, n), t = demo.count ? run.log[i - 1] : null;
+    el("probe").innerHTML = "<b>draw " + big(i) + "</b> &middot; value " + fx(run.x[i - 1], 3) + (t ? " &middot; proposed " + fx(t.to, 2) + ", " + (t.yes ? "accepted" : "refused, so the old value was written down again") : "");
+  } else if (lastRho.length) {
+    const p = lastRho[clamp(Math.round(v / 2), 0, lastRho.length - 1)];
+    el("probe").innerHTML = "<b>" + p[0] + " places apart</b> &middot; correlation " + fx(p[1], 3);
+  }
+}
+for (const id of ["pHist", "pTrace", "pLag"]) { el(id).addEventListener("pointermove", probe); el(id).addEventListener("pointerdown", probe); }
+let lastW = 0;
+window.addEventListener("resize", () => { const w = el("pLag").clientWidth; if (w && w !== lastW) { lastW = w; renderDemo(); } });
+reset();
+
+// ================================================================ TABLES
+// Every measurement is a short job. Jobs run in slices of about 40 ms, so the
+// demo stays responsive while the chains are worked out.
+const jobs = [];
+const { HILL_STEPS, FAR_STEPS, PARTS, EXACT, FORGET, LAGS, RHAT, DIMS } = ENGINE;
+
+for (const s of HILL_STEPS) for (let p = 0; p < PARTS.hill; p++) jobs.push(() => { ENGINE.labPart("hill", s, p); });
+jobs.push(() => {
+  const R = HILL_STEPS.map((s) => ENGINE.labStep("hill", s));
+  table("tWorth", ["step size", "accepted", "error of the average", "worth, measured", "worth, exact"], R.map((r) => ({
+    cls: r.step === 2.4 ? "here" : "", cells: [r.step, pct(r.accept, 1), r.error.toFixed(3), big(r.worth), big(EXACT.hill[r.step])]
+  })));
+  const free = 1 / Math.sqrt(N), row = (name, s, cls) => {
+    const r = R.find((q) => q.step === s);
+    return { cls, cells: [name, pct(r.accept), r.error.toFixed(3), (r.error / free).toFixed(1) + "x", big(+(1000 * EXACT.tau[s]).toPrecision(3))] };
+  };
+  table("tNeed", ["10,000 draws from", "accepted", "typical error", "against independent", "tries needed to equal 1,000 independent draws"], [
+    { cells: ["independent sampling (theory)", "&ndash;", free.toFixed(3), "1.0x", "1,000"] },
+    row("tiny steps, 0.1", 0.1), row("step 2.4", 2.4, "here"), row("huge steps, 40", 40)
+  ]);
+});
+
+jobs.push(() => {
+  table("tConst", ["curve multiplied by", "draws identical", "average of the draws (truth 3)"], ENGINE.labConstant().map((r) => ({ cells: [r.name, big(r.same) + " of 10,000", r.mean.toFixed(6)] })));
+  const log = [];
+  ENGINE.metropolis(TARGETS.rate.logf, { step: 4, start: 3, tries: 12, seed: ENGINE.SEED, log });
+  table("tTries", ["try", "standing at", "proposes", "height ratio", "coin", "decision", "written down"], log.map((t, i) => ({
+    cells: [i + 1, fx(t.from, 2), fx(t.to, 2), t.ratio === 0 ? "0 (not allowed)" : t.ratio.toFixed(3), t.ratio >= 1 ? "not needed" : t.coin.toFixed(3), t.yes ? pill("good", "go") : pill("bad", "stay"), fx(t.yes ? t.to : t.from, 2)]
+  })));
+  const B = ENGINE.labBoxes(), w = ENGINE.BOXES;
+  table("tFlow", ["pair", "one way", "the other way", "expected each way"], [["A and B", 0, 1], ["A and C", 0, 2], ["B and C", 1, 2]].map(([name, i, j]) => ({
+    cells: [name, big(B.right.moves[i][j]), big(B.right.moves[j][i]), big(1e5 * Math.min(w[i], w[j]) / 10 / 2)]
+  })));
+  table("tCrawl", ["step size", "accepted, by formula", "distance per try", "longest wait"], ENGINE.labCrawl().map((r) => ({
+    cls: r.step === 2.4 ? "here" : "", cells: [r.step, pct(2 / Math.PI * Math.atan(2 / r.step), 1), r.jump.toFixed(2), r.wait + (r.wait === 1 ? " try" : " tries")]
+  })));
+});
+
+FORGET.forEach((_, i) => jobs.push(() => { ENGINE.labForget(i); }));
+jobs.push(() => {
+  const B = ENGINE.labBoxes(), rows = [
+    { cells: ["three boxes", "&ndash;", "share of box C", "70.0%", pct(B.right.share[2], 1), pct(B.bug.share[2], 1), "37.5%"] }
+  ];
+  FORGET.forEach(([name, step], i) => {
+    const r = ENGINE.labForget(i), T = TARGETS[name];
+    if (name === "hill") rows.push({ cells: ["one hill", step, "beyond 2 sd", "4.6%", pct(r.right.out, 1), pct(r.bug.out, 1), pct(r.curve.out, 1)] });
+    else rows.push({ cls: step === 4 ? "here" : "", cells: ["call rate", step, "average", T.mean.toFixed(2), r.right.mean.toFixed(2), r.bug.mean.toFixed(2), r.curve.mean.toFixed(2)] });
+  });
+  table("tBug", ["target", "step", "what is measured", "truth", "stays counted", "stays skipped", "wrong curve predicts"], rows);
+});
+
+for (const s of [0.1, 2.4, 40]) jobs.push(() => { ENGINE.labLags(s); });
+jobs.push(() => table("tLags", ["step size"].concat(LAGS.map((k) => (k === 1 ? "next draw" : k + " later")), ["tries per independent draw"]), [0.1, 2.4, 40].map((s) => ({
+  cls: s === 2.4 ? "here" : "", cells: [s].concat(ENGINE.labLags(s).map((r) => fx(r, 2)), [EXACT.tau[s] < 10 ? EXACT.tau[s].toFixed(1) : big(EXACT.tau[s])])
+}))));
+
+for (const d of DIMS) jobs.push(() => { ENGINE.labDim(d); });
+jobs.push(() => {
+  table("tBest", ["curve", "best step", "accepted", "worth of 10,000"], ["hill", "rate", "near", "far"].map((k) => ({
+    cls: k === "far" ? "here" : "", cells: [k === "rate" ? "call rate" : SHOW[k].name.toLowerCase(), EXACT.best[k][0], pct(EXACT.best[k][1]), big(EXACT.best[k][2])]
+  })));
+  table("tDims", ["unknowns", "step", "accepted"], DIMS.map((d) => ({ cells: [d, (2.4 / Math.sqrt(d)).toFixed(2), pct(ENGINE.labDim(d), 1)] })));
+});
+
+for (const s of [2.4, 0.1]) jobs.push(() => { ENGINE.labWarm(s); });
+jobs.push(() => table("tWarm", ["step size", "tries to get within 2 of the peak", "average of draws 1 to 1,000", "of draws 501 to 1,000", "of draws 1,001 to 2,000"], [2.4, 0.1].map((s) => {
+  const r = ENGINE.labWarm(s);
+  return { cells: [s, big(r.hit), fx(r.all, 2), fx(r.late, 2), fx(r.tail, 2)] };
+})));
+
+for (const s of FAR_STEPS) for (let p = 0; p < PARTS.far; p++) jobs.push(() => { ENGINE.labPart("far", s, p); });
+jobs.push(() => table("tFar", ["step size", "accepted", "worth, by its own estimate", "worth, measured", "worth, exact", "chains that saw one hill only"], FAR_STEPS.map((s) => {
+  const r = ENGINE.labStep("far", s);
+  return { cls: s === 2.4 ? "here" : "", cells: [s, pct(r.accept, 1), big(r.own), big(r.worth), big(EXACT.far[s]), r.oneSide + " of " + r.chains] };
+})));
+
+for (const key in RHAT) for (let p = 0; p < RHAT[key].reps; p++) jobs.push(() => { ENGINE.rhatPart(key, p); });
+jobs.push(() => {
+  const show = (v) => (v >= 2 ? v.toFixed(1) : v.toFixed(3));
+  const row = (name, key, fine) => {
+    const r = ENGINE.labRhat(key), passes = r.pass > r.runs / 2;
+    const verdict = fine === passes ? pill("good", fine ? "right to pass" : "right to stop") : pill("bad", "fooled");
+    return { cells: [name, show(r.mid), show(r.low) + " to " + show(r.high), r.pass + " of " + r.runs, verdict] };
+  };
+  table("tRhat", ["four chains", "typical R-hat", "middle 90%", "below 1.01", "verdict"], [
+    row("one hill, step 2.4, spread starts", "good", true), row("one hill, step 0.1, spread starts", "tiny", false),
+    row("far hills, step 2.4, two starts each side", "split", false), row("far hills, step 2.4, all starts left", "left", false),
+    row("far hills, step 16, all starts left", "big", false), row("the same, ten times more draws", "long", true)
+  ]);
+});
+
+// ================================================================ BUILD
+const cut = (g, n) => String(g).split("\n").map((l, i) => (i ? l.slice(Math.min(n, l.search(/\S|$/))) : l)).join("\n");
+const src = (...fns) => fns.map((g) => cut(g, 2)).join("\n\n");
+el("codeRng").textContent = src(ENGINE.rng, ENGINE.normals);
+el("codeTarget").textContent = "// one hill, and a rate that cannot be negative\nconst hill = " + TARGETS.hill.logf + ";\nconst rate = " + TARGETS.rate.logf +
+  ";\n\n// two hills, at -gap and +gap\nconst twoHills = " + cut(TARGETS.far.logf, 6) + ";";
+el("codeMetropolis").textContent = src(ENGINE.metropolis);
+el("codeBoxes").textContent = src(ENGINE.threeBoxes);
+el("codeWorth").textContent = src(ENGINE.autocorr, ENGINE.worth);
+el("codeLab").textContent = src(ENGINE.labPart, ENGINE.labStep);
+el("codeRhat").textContent = src(ENGINE.rhat);
+el("codeLeaky").textContent = src(ENGINE.leakyCurve);
+
+// ================================================================ SELF-CHECK
+// the slower ingredients of the checks, one short job each
+const ready = {};
+const grid = (T, lo, hi, g) => { let s = 0; const h = (hi - lo) / 4000; for (let i = 0; i < 4000; i++) { const x = lo + (i + 0.5) * h; s += T.pdf(x) * g(x) * h; } return s; };
+jobs.push(() => { ENGINE.facts(); });
+jobs.push(() => { ready.log = []; ready.chain = ENGINE.metropolis(TARGETS.rate.logf, { step: 4, start: 3, tries: 50000, seed: 11, log: ready.log }).x; });
+jobs.push(() => { ready.long = ENGINE.metropolis(TARGETS.hill.logf, { step: 2.4, start: 0, tries: 200000, seed: 3 }).x; });
+jobs.push(() => {
+  const g = ready.g = ENGINE.normals(ENGINE.rng(8)), ar = new Float64Array(100000);
+  ready.free = Float64Array.from({ length: 20000 }, g);
+  for (let i = 1; i < ar.length; i++) ar[i] = 0.9 * ar[i - 1] + g();
+  ready.one = ar.length / ENGINE.worth(ar);
+});
+jobs.push(() => selfCheckPanel((t) => {
+  const near = (a, b, tol) => Math.abs(a - b) <= tol;
+  const throws = (f) => { try { f(); return false; } catch { return true; } };
+  const { hill, rate, far } = TARGETS, B = ENGINE.labBoxes(), H = (s) => ENGINE.labStep("hill", s), R = (k) => ENGINE.labRhat(k);
+
+  // ---- the answers used for scoring
+  t("each curve's stated area, average and spread are right", Object.values(TARGETS).every((T) =>
+    near(grid(T, -40, 60, () => 1), 1, 1e-5) && near(grid(T, -40, 60, (x) => x), T.mean, 1e-4) && near(Math.sqrt(grid(T, -40, 60, (x) => (x - T.mean) * (x - T.mean))), T.sd, 1e-5)), "added up on a grid of 4,000 points");
+  t("what the sampler sees differs from the true curve only by a constant", Object.values(TARGETS).every((T) => {
+    const c = Math.log(T.pdf(2)) - T.logf(2);
+    return [0.5, 1, 3, 6].every((x) => near(Math.log(T.pdf(x)) - T.logf(x), c, 1e-9));
+  }));
+
+  // ---- the rule, one try at a time
+  const { log, chain, long, free, one, g } = ready;
+  t("a refused try writes the old value down again, an accepted one the new value", chain.length === 50000 && log.every((q, i) => chain[i] === (q.yes ? q.to : q.from)), big(log.filter((q) => !q.yes).length) + " refusals in 50,000 tries");
+  t("uphill is always accepted", log.every((q) => q.ratio < 1 || q.yes), big(log.filter((q) => q.ratio >= 1).length) + " uphill proposals");
+  const down = log.filter((q) => q.ratio > 0.2 && q.ratio < 0.4), took = down.filter((q) => q.yes).length / down.length, want = ENGINE.average(down.map((q) => q.ratio));
+  t("downhill is accepted as often as the height ratio says", near(took, want, 0.02), pct(took, 1) + " taken, and the ratio averages " + pct(want, 1));
+  t("a rate below zero is proposed but never recorded", log.some((q) => q.to < 0) && chain.every((x) => x > 0), big(log.filter((q) => q.to < 0).length) + " impossible proposals, all refused");
+  t("multiplying the curve by any constant changes nothing", ENGINE.labConstant().every((r) => r.same === N), "four constants, 10,000 identical draws each");
+
+  // ---- three boxes
+  t("three boxes come out at 10%, 20% and 70%", [0.1, 0.2, 0.7].every((v, i) => near(B.right.share[i], v, 0.01)), B.right.share.map((v) => pct(v, 1)).join(", "));
+  t("traffic between every pair balances", [[0, 1], [0, 2], [1, 2]].every(([i, j]) => { const a = B.right.moves[i][j], b = B.right.moves[j][i]; return Math.abs(a - b) < 4 * Math.sqrt(a + b); }), "each difference is within four standard errors");
+  t("skipping refusals gives 25%, 37.5% and 37.5% instead", [0.25, 0.375, 0.375].every((v, i) => near(B.bug.share[i], v, 0.01)), B.bug.share.map((v) => pct(v, 1)).join(", "));
+
+  // ---- the chain lands on the right curve
+  const edge = [-10, -1.5, -0.5, 0.5, 1.5, 10];
+  t("200,000 draws match the hill in five separate stretches", [0, 1, 2, 3, 4].every((i) => {
+    let n = 0;
+    for (const x of long) if (x > edge[i] && x <= edge[i + 1]) n++;
+    return near(n / long.length, grid(hill, edge[i], edge[i + 1], () => 1), 0.006);
+  }), "each share within 0.6 points");
+  t("the acceptance rate follows (2/&pi;) arctan(2/step) for all five steps", HILL_STEPS.every((s) => near(H(s).accept, 2 / Math.PI * Math.atan(2 / s), 0.002)));
+  t("steps 0.1 and 40 are mirror images: their acceptance rates add to 100%", near(H(0.1).accept + H(40).accept, 1, 0.002), pct(H(0.1).accept, 2) + " and " + pct(H(40).accept, 2));
+
+  // ---- worth
+  const z = HILL_STEPS.map((s) => (EXACT.hill[s] / H(s).worth - 1) / Math.sqrt(2 / (PARTS.hill * ENGINE.PER)));
+  t("measured worth agrees with the matrix for all five steps", z.every((v) => Math.abs(v) < 3.5), "off by " + z.map((v) => fx(v, 1)).join(", ") + " standard errors");
+  t("nearly always refused beats nearly always accepted, by more than 5 to 1", H(40).worth > 5 * H(0.1).worth, big(H(40).worth) + " against " + big(H(0.1).worth));
+  t("HONEST CONTROL: independent draws are worth about their own number", near(ENGINE.worth(free) / 20000, 1, 0.1), big(ENGINE.worth(free)) + " of 20,000");
+  t("a series with a known answer is judged correctly", near(one, 19, 2), "each value keeps 0.9 of the last: theory says 1 in 19, estimated 1 in " + one.toFixed(1));
+  t("keeping every tenth draw does not add information", H(2.4).thinned < H(2.4).worth && H(2.4).thinned < 1350, big(H(2.4).thinned) + " from the 1,000 kept, " + big(H(2.4).worth) + " from all");
+
+  // ---- the bug
+  const G = FORGET.map((_, i) => ENGINE.labForget(i));
+  t("the forgetful chain follows the curve predicted for it", G.every((r) => near(r.bug.mean, r.curve.mean, 0.06) && near(r.bug.sd, r.curve.sd, 0.05)), "six settings, average and spread");
+  t("on the call-rate curve the bug shifts the average and the right way does not", G[4].bug.mean > 3.2 && near(G[4].right.mean, 3, 0.05), G[4].bug.mean.toFixed(3) + " and " + G[4].right.mean.toFixed(3));
+  t("HONEST CONTROL: on the symmetric hill the bug leaves the average alone", near(G[2].bug.mean, 0, 0.05) && G[2].bug.out > 0.065, "average " + fx(G[2].bug.mean, 3) + ", but " + pct(G[2].bug.out, 1) + " in the tails");
+
+  // ---- R-hat, warm-up, dimensions
+  const same = [0, 1, 2, 3].map(() => Float64Array.from({ length: 4000 }, g)), moved = same.map((x, i) => (i ? x : x.map((v) => v + 1)));
+  t("R-hat is near 1 for four samples of one curve and rises when one is shifted", near(ENGINE.rhat(same), 1, 0.003) && ENGINE.rhat(moved) > 1.05, ENGINE.rhat(same).toFixed(4) + " and " + ENGINE.rhat(moved).toFixed(3));
+  t("R-hat does not depend on units", near(ENGINE.rhat(moved.map((x) => x.map((v) => 7 * v - 3))), ENGINE.rhat(moved), 1e-9));
+  t("tiny steps are caught by R-hat although nearly every jump is accepted", R("tiny").pass === 0, "0 of " + R("tiny").runs + " pass");
+  t("HONEST LIMIT: four chains in one hill of two pass R-hat with half the answer missing", R("left").fooled === R("left").pass && R("left").pass > 0.9 * R("left").runs, R("left").pass + " of " + R("left").runs + " pass");
+  t("HONEST LIMIT: chains that do find both hills mostly fail it until they run longer", R("big").pass < R("big").runs / 2 && R("long").pass > 0.9 * R("long").runs, R("big").pass + " of " + R("big").runs + ", then " + R("long").pass + " of " + R("long").runs);
+  t("at step 2.4 every far-hill chain sees one hill, at step 16 none do", ENGINE.labStep("far", 2.4).oneSide === ENGINE.labStep("far", 2.4).chains && ENGINE.labStep("far", 16).oneSide === 0);
+  t("warm-up repairs the bad start at step 2.4 but not at step 0.1", Math.abs(ENGINE.labWarm(2.4).late) < 0.03 && ENGINE.labWarm(0.1).late > 1, fx(ENGINE.labWarm(2.4).late, 3) + " and " + fx(ENGINE.labWarm(0.1).late, 2));
+  t("acceptance at step 2.4/&radic;d falls from 44% toward 23% as unknowns are added", near(ENGINE.labDim(1), 0.442, 0.01) && near(ENGINE.labDim(100), 0.234, 0.015), DIMS.map((d) => pct(ENGINE.labDim(d), 1)).join(", "));
+
+  // ---- housekeeping
+  t("the same seed replays the same chain, and another stream gives another", (() => {
+    const go = (stream) => ENGINE.metropolis(far.logf, { step: 2.4, start: 8, tries: 500, seed: 4, stream }).x, a = go(1), b = go(1), d = go(2);
+    return a.every((v, i) => v === b[i]) && a.some((v, i) => v !== d[i]);
+  })());
+  t("bad input is refused, not absorbed", throws(() => ENGINE.metropolis(hill.logf, { step: 0, start: 0, tries: 5, seed: 1 })) && throws(() => ENGINE.metropolis(rate.logf, { step: 1, start: -2, tries: 5, seed: 1 })) && throws(() => ENGINE.metropolis(hill.logf, { step: 1, start: NaN, tries: 5, seed: 1 })), "a zero step, an impossible start, a start that is not a number");
+  const F = ENGINE.facts(), spans = [...document.querySelectorAll("[data-m]")], off = spans.filter((e) => e.textContent !== F[e.dataset.m]);
+  t("every number quoted in the text matches this run", spans.length > 60 && off.length === 0,
+    spans.length + " quoted numbers" + (off.length ? "; off: " + off.map((e) => e.dataset.m + " " + e.textContent + " vs " + F[e.dataset.m]).join(", ") : ""));
+}));
+
+const total = jobs.length;
+(function next() {
+  const t0 = performance.now();
+  while (jobs.length && performance.now() - t0 < 40) jobs.shift()();
+  if (!jobs.length) return;
+  el("selftest").innerHTML = '<p class="note" style="margin:0">Running the measurements, ' + (total - jobs.length) + " of " + total + " done&hellip;</p>";
+  setTimeout(next, 0);
+})();
+</script>
+</body>
+</html>
