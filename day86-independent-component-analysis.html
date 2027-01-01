@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MLFromZero &middot; Day 86 &mdash; Independent Component Analysis (ICA)</title>
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#9333ea; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); z-index:20; }
+  @media (min-width:768px){ header { position:sticky; top:0; } header .wrap { padding:16px 24px; } }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 8px; }
+  h1 { font-size:19px; line-height:1.5; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; line-height:1.4; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 8px; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .tblwrap { overflow-x:auto; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  table.num td.txt { text-align:left; }
+  tr.here td { background:#faf5ff; font-weight:700; }
+  tr.dim td { color:#64748b; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .pill.mid { background:#fef9c3; color:#854d0e; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; overflow-wrap:anywhere; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--accent); margin:0; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .chips button { font:inherit; font-size:12.5px; font-weight:600; padding:6px 11px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); cursor:pointer; }
+  .chips button[aria-pressed="true"] { background:#f3e8ff; border-color:#c084fc; }
+  .ctls { display:grid; grid-template-columns:minmax(0,1fr); gap:4px 24px; margin:0 0 8px; }
+  @media (min-width:768px){ .ctls { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .ctl { display:flex; gap:10px; align-items:center; min-width:0; }
+  .ctl label { font-size:13px; font-weight:700; flex:0 0 132px; }
+  .ctl input[type=range] { flex:1; min-width:60px; accent-color:var(--accent); }
+  .ctl output { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; flex:0 0 72px; text-align:right; }
+  .toggles { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; margin:0 0 8px; }
+  .toggles label { display:inline-flex; gap:6px; align-items:center; }
+  .toggles input { accent-color:var(--accent); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:#475569; margin:0 0 2px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .legend i { display:inline-block; width:16px; height:0; border-top:2px solid; }
+  .legend i.dot { width:6px; height:6px; border:0; border-radius:50%; }
+  .legend i.band { height:10px; border:0; }
+  .plot { position:relative; touch-action:pan-y; }
+  .plot svg { display:block; width:100%; }
+  .plot text { font-size:11px; fill:#64748b; font-family:inherit; }
+  .ptitle { font-size:12px; font-weight:700; color:#334155; margin:8px 0 0; }
+  #probe { font-size:12.5px; color:#334155; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:7px 10px; margin:8px 0 0; font-variant-numeric:tabular-nums; min-height:34px; line-height:1.5; }
+  .stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 0; }
+  @media (min-width:768px){ .stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  .stats div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .stats b { display:block; font-size:21px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .stats span { font-size:12px; color:#475569; line-height:1.4; display:block; }
+  .clips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 14px; }
+  @media (min-width:900px){ .clips { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+  .ccol { min-width:0; }
+  .ccol .ptitle { margin:6px 0 6px; }
+  .clip { font:inherit; display:block; width:100%; text-align:left; background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:6px 9px 5px; margin:0 0 8px; cursor:pointer; color:var(--ink); }
+  .clip:hover { border-color:#c084fc; }
+  .clip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .clip .cname { display:block; font-size:12.5px; font-weight:700; }
+  .clip .cname::before { content:"\25B6\00A0\00A0"; color:var(--accent); font-size:10px; }
+  .clip.on { border-color:var(--accent); background:#faf5ff; }
+  .clip.on .cname::before { content:"\25A0\00A0\00A0"; }
+  .clip svg { display:block; width:100%; height:36px; margin:1px 0 4px; }
+  .clip svg path { fill:#475569; }
+  .clip.on svg path { fill:var(--accent); }
+  .clip .bar { display:flex; height:6px; border-radius:3px; overflow:hidden; background:#e2e8f0; }
+  .clip .bar i { display:block; height:100%; }
+  .clip .cap { display:block; font-size:12px; color:#475569; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .clip .cap b { font-size:14px; color:var(--ink); }
+  .clipbtn.on { background:#f3e8ff !important; border-color:#c084fc !important; }
+  .chips button:disabled { opacity:.45; cursor:default; }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+  footer a { color:var(--accent); }
+  .chips button:focus-visible, .tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">MLFROMZERO &middot; DAY 86</p>
+    <h1>
+      Independent component analysis (ICA) un-mixed two sounds and left <span data-m="ica">0.007%</span> of the wrong one. PCA left <span data-m="pca">43.7%</span>.
+      With one sample of delay between the microphones, ICA left <span data-m="late">13.8%</span>.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="card">
+    <h2>Mixed sounds, and nobody knows the mix</h2>
+    <p>
+      <b>Generated sounds, not recordings; seed <span data-m="seed">20270101</span>.</b> Each microphone hears its own blend. PCA and ICA get only the blends.
+      The percentage is the <b>leak</b>: how much of a signal&rsquo;s power is the wrong sound. Press a clip to hear it. Nothing plays by itself.
+    </p>
+    <div class="chips" id="chips"></div>
+    <div class="legend" id="legend"></div>
+    <div class="clips" id="clips"></div>
+    <p class="note" id="verdict" style="margin:8px 0 12px" aria-live="polite"></p>
+    <div class="ctls">
+      <div class="ctl"><label for="sLate">delay at the far microphone</label>
+        <input id="sLate" type="range" min="0" max="16" value="0" /><output id="oLate" style="flex-basis:122px"></output></div>
+      <div class="toggles" style="margin:0;align-items:center"><span class="chips" style="margin:0"><button type="button" id="bTake">Draw new noise</button></span></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="card" id="turnCard">
+    <h2>One angle is left. Turn it yourself</h2>
+    <p>
+      PCA makes the two recordings uncorrelated. After that, every un-mixing recipe is a <b>turn</b> of the cloud on the left, and correlation stays zero at every turn.
+      ICA picks the turn where the outputs look least like a Gaussian, the bell curve that random noise follows. That is the peak on the right.
+    </p>
+    <div id="turnBody">
+      <div class="grid2" style="gap:4px 20px">
+        <div style="min-width:0"><p class="ptitle">Output 1 (across) against output 2 (up), one dot per instant</p><div class="plot" id="pCloud"></div></div>
+        <div style="min-width:0"><p class="ptitle">How far the outputs are from a Gaussian, at every turn</p><div class="plot" id="pCurve"></div></div>
+      </div>
+      <div class="ctls" style="margin-top:10px">
+        <div class="ctl"><label for="sTurn">turn</label>
+          <input id="sTurn" type="range" min="0" max="90" step="0.5" value="0" /><output id="oTurn"></output></div>
+        <div class="chips" style="margin:0">
+          <button type="button" id="bPca">PCA&rsquo;s answer</button>
+          <button type="button" id="bClimb">Let ICA find it</button>
+          <button type="button" id="bOut1" class="clipbtn">&#9654; Output 1</button>
+          <button type="button" id="bOut2" class="clipbtn">&#9654; Output 2</button>
+        </div>
+      </div>
+      <div id="probe" aria-live="polite"></div>
+    </div>
+    <p class="note" id="turnNote" style="display:none">
+      With three microphones the cloud has three angles instead of one, so a single slider cannot show it. ICA&rsquo;s step works the same way in any number of dimensions.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Six situations: three it solves, three it cannot</h2>
+    <p>
+      &ldquo;Least possible&rdquo; is worked out from the hidden answer. It is the least leak that <i>any</i> recipe with one fixed weight per microphone could reach,
+      so it separates a weak method from a hopeless setup.
+    </p>
+    <div class="tblwrap"><table class="num" id="tScenes"></table></div>
+    <p class="note">
+      Average leak over the outputs. &ldquo;Nearest microphone&rdquo; means doing nothing at all. On this mix PCA is worse than doing nothing.
+      For two pure noises I show a draw whose leak is close to the average of <span data-m="runs100">1,000</span> short ones (<span data-m="two100">18%</span>), because a single draw can land anywhere.
+    </p>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <p class="step">STEP 1 OF 11</p>
+    <h2>Two blends, and no recipe</h2>
+    <p>
+      A string and a bass play in one room, and two microphones record. Microphone 1 stands near the string, so it hears the string at full loudness and the bass at 0.7.
+      Microphone 2 hears the bass at full loudness and the string at 0.45. If you knew those four numbers, you could solve two equations with two unknowns at every instant and get both sounds back.
+      You do not know them, and you have never heard the sounds alone. This is called the <b>cocktail party problem</b>, after the guest who follows one voice in a noisy room.
+      ICA solves it from one assumption: the sounds have nothing to do with each other.
+    </p>
+    <div class="tblwrap"><table class="num" id="tMix" style="min-width:0"></table></div>
+    <p class="note">All sounds are set to equal power. The leak of a microphone is the share of its power that is not its own sound: <span data-m="mic">24.9%</span> on average for the first two.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 2 OF 11</p>
+    <h2>PCA makes them uncorrelated, and they are still mixed</h2>
+    <p>
+      The two recordings rise and fall together, because both contain both sounds. <a href="day14-pca.html">PCA</a> (principal component analysis) finds two new axes, at right angles, along which that link disappears.
+      It sounds like the answer, but the outputs are still <span data-m="pca">43.7%</span> wrong sound, worse than the <span data-m="mic">24.9%</span> you get by using the nearest microphone. Independent sounds are uncorrelated, but uncorrelated signals can still be mixtures.
+      I tried PCA on 20,000 random mixes of two equal sounds, and the average leak was <span data-m="mixes">18.0%</span>. Turning the cloud by a random angle gives <span data-m="turn">18.2%</span> on average. So PCA does not know which turn is right.
+    </p>
+    <div class="tblwrap"><table class="num" id="tPca" style="min-width:0"></table></div>
+    <p class="note">
+      The exact figure for a random turn is 1/2 &minus; 1/&pi;. PCA does work in one special case: when the sounds arrive at right angles and at different loudness, it left <span data-m="right">0.02%</span>.
+      My mix is close to PCA&rsquo;s worst case, because each sound is loudest in its own microphone and both are about equally loud.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 3 OF 11</p>
+    <h2>Whitening uses up everything correlation can tell you</h2>
+    <p>
+      After PCA, divide each output by its spread so that both have power 1. This is called <b>whitening</b>. Now the outputs are uncorrelated and equally loud.
+      Turn the whitened cloud by any angle and both facts stay true, so correlation has nothing more to say. But one of those turns is the right answer.
+      Four unknown loudness numbers have become one unknown angle, and ICA only has to find that.
+    </p>
+    <div class="tblwrap"><table class="num" id="tWhite" style="min-width:0"></table></div>
+    <p class="note">With three microphones three angles are left, with ten microphones forty-five. That is why a search by hand stops working quickly.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 4 OF 11</p>
+    <h2>A mixture looks more like a bell curve than its parts</h2>
+    <p>
+      Add independent things together and the result drifts towards a <b>Gaussian</b>, the bell curve. That is the central limit theorem. ICA runs it backwards: if mixing makes signals more Gaussian, un-mix by making them <i>less</i> Gaussian.
+      One way to measure this is <b>kurtosis</b>, which is 0 for a Gaussian, positive for a spiky signal and negative for a flat one. The string, mostly quiet with sharp plucks, has <span data-m="kString">4.01</span>.
+      The bass, a sawtooth that visits every height equally often, has <span data-m="kBass">−1.20</span>. Microphone 1 is mostly string and has <span data-m="kMic1">1.67</span>. Microphone 2 is mostly bass and has <span data-m="kMic2">−0.74</span>. Both moved towards 0.
+    </p>
+    <div class="tblwrap"><table class="num" id="tKurt" style="min-width:0"></table></div>
+    <p class="note">For two independent sounds of power 1 heard at loudness a and b, the mixture&rsquo;s kurtosis is (a&#8308;k&#8321; + b&#8308;k&#8322;) / (a&sup2; + b&sup2;)&sup2;. The last column uses that rule. It is slightly off because the two clips are not perfectly unrelated (their correlation is <span data-m="together">−0.015</span>).</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 5 OF 11</p>
+    <h2>FastICA climbs to the peak in a few steps</h2>
+    <p>
+      Kurtosis raises values to the fourth power, so a few extreme samples can dominate it. FastICA is usually run with a calmer measure, the average of log cosh, which grows like a plain distance for large values.
+      Each step asks which way to turn so that the outputs move further from a Gaussian, jumps there, and makes the outputs perpendicular again. There is no step size to choose.
+      Starting from PCA&rsquo;s answer it reached a turn of <span data-m="angle">41.1</span> degrees in <span data-m="steps">5</span> steps. The leak went from <span data-m="pca">43.7%</span> to <span data-m="leak2">5.6%</span> after two steps and <span data-m="leak3">0.009%</span> after three. The distance from a Gaussian rose from <span data-m="farPca">0.016</span> to <span data-m="farIca">0.089</span>.
+    </p>
+    <div class="tblwrap"><table class="num" id="tClimb" style="min-width:0"></table></div>
+    <p class="note">The turn is shown between 0 and 90 degrees, because a quarter turn only swaps the two outputs. The first steps overshoot, since the algorithm jumps instead of crawling.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 6 OF 11</p>
+    <h2>You get the sounds back, but not their order, sign or loudness</h2>
+    <p>
+      I ran it <span data-m="repeats">200</span> times, each time with a new random mix and a random first turn. The leak was the same every time, <span data-m="same">0.005%</span>.
+      What changed was which sound came out first, and whether it came out upside down. All eight combinations appeared, between <span data-m="kindLow">19</span> and <span data-m="kindHigh">30</span> times each.
+      Nothing in the recordings can settle this: a loud sound in a deaf microphone and a quiet sound in a keen one look identical, and a flipped sound with a flipped loudness gives the same blend.
+      For listening it does not matter, because you cannot hear whether a wave is upside down. If you use the outputs as features, do not rely on column 1 meaning the same thing after the next fit.
+    </p>
+    <div class="tblwrap"><table class="num" id="tKinds" style="min-width:0"></table></div>
+    <p class="note">First half second of the clips. Runs took between <span data-m="fewest">2</span> and <span data-m="most">7</span> steps. On the Look tab I list outputs next to the sound they mostly hold, and set every clip to the same loudness.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 7 OF 11</p>
+    <h2>One pure noise is fine, two are impossible</h2>
+    <p>
+      If you look for the least Gaussian direction, a Gaussian sound gives you nothing to find. One of them is no problem: once the other sound is found, the noise is what remains.
+      With two, the whitened cloud is round apart from chance, so every turn looks the same. ICA does not report an error. It follows chance bumps in the sample and returns an answer that leaked <span data-m="two100">18%</span> on average over <span data-m="runs100">1,000</span> recordings of 100 samples.
+      A random turn gives <span data-m="turn">18.2%</span>. Five times more data did not help, while with one noise or none the leak fell from <span data-m="one100">6%</span> to <span data-m="one500">0.78%</span> and from <span data-m="none100">1%</span> to <span data-m="none500">0.19%</span>.
+    </p>
+    <div class="tblwrap"><table class="num" id="tBell"></table></div>
+    <p class="note">
+      Flat, spiky and Gaussian random numbers, invented for this test. The impossibility only holds if you ignore time. When one of two Gaussian noises is slow and the other fast, comparing each output with itself one sample later
+      left <span data-m="byTime">0.05%</span> on <span data-m="timeRuns">100</span> recordings where FastICA left more than 10%. That method is called AMUSE, and it needs the two sounds to change at different speeds.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 8 OF 11</p>
+    <h2>How much recording does it need?</h2>
+    <p>
+      For a flat and a spiky signal, the leak is <span data-m="size30">7.4%</span> with 30 samples, <span data-m="size100">1.0%</span> with 100 and <span data-m="size1000">0.09%</span> with 1,000. From about 100 samples on it follows a simple rule: ten times more data, ten times less leak.
+      A 2006 paper worked that rule out exactly, and for this pair it says <span data-m="rule">0.98</span> divided by the number of samples. My runs agree from 100 samples up. At 30 samples the formula promises <span data-m="rule30">3.3%</span> and I measured more than twice that.
+      The same paper prints reference values, so I could check my FastICA against someone else&rsquo;s numbers and not only against my own.
+    </p>
+    <div class="grid2">
+      <div class="tblwrap"><table class="num" id="tSizes" style="min-width:0"></table></div>
+      <div class="tblwrap"><table class="num" id="tPaper" style="min-width:0"></table></div>
+    </div>
+    <p class="note">
+      Left: 200 recordings per row. Right: two signals of the same kind at 1,000 samples, as loudness of the right signal over the wrong one in decibels (dB, higher is better), from 1,000 recordings each, so my figures are uncertain by 0.1 to 0.2 dB.
+      &ldquo;Cube&rdquo; is the version built on kurtosis. It wins on flat signals (<span data-m="flatCube">33.2</span> against <span data-m="flatTanh">32.1</span> dB) and loses on spiky ones (<span data-m="spikyCube">24.9</span> against <span data-m="spikyTanh">28.8</span> dB).
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 9 OF 11</p>
+    <h2>Three sounds need three microphones</h2>
+    <p>
+      Each output is a weighted sum of the microphones. With two microphones you have two weights per output, which is enough to silence one unwanted sound and no more.
+      Add a shaker as a third sound, and every output has to keep some of something. ICA found the string with only <span data-m="crowdString">1.3%</span> leak, but the output with the bass is <span data-m="crowdBass">22.9%</span> wrong, and neither output is mainly the shaker.
+      The average leak is <span data-m="crowd">12.1%</span>. The best possible recipe, worked out from the hidden answer, would leave <span data-m="crowdBest">11.9%</span>, so ICA is not the problem. Put up a third microphone and the leak drops to <span data-m="trio">0.007%</span>.
+    </p>
+    <div class="tblwrap"><table class="num" id="tCrowd"></table></div>
+    <p class="note">Share of each output&rsquo;s power that comes from each sound. Even the best fixed weights on two microphones leave an output meant for the shaker <span data-m="shakerBest">76%</span> wrong.</p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 10 OF 11</p>
+    <h2>One sample of delay breaks it</h2>
+    <p>
+      Everything so far assumed that a sound reaches both microphones at the same instant. At 8,000 samples per second, one sample is <span data-m="cm1">4.3</span> cm of air. Let each sound reach the far microphone just one sample late, and ICA leaves <span data-m="late">13.8%</span> instead of <span data-m="ica">0.007%</span>.
+      ICA un-mixes by subtracting a share of one microphone from the other, and a copy that arrives late does not cancel. The best possible fixed weights would still leave <span data-m="lateBest">10.0%</span>, so no method of this kind can fix it.
+      At 16 samples (<span data-m="cm16">69</span> cm) ICA leaves <span data-m="late16">24.5%</span>, about the same as the <span data-m="mic">24.9%</span> of simply using the nearest microphone. I did not try a real room, but larger distances and echoes only make this worse, so do not expect plain ICA to work at a real party.
+    </p>
+    <div class="tblwrap"><table class="num" id="tDelay"></table></div>
+    <p class="note">
+      Same two sounds and loudness as before. The distance uses 343 m/s for the speed of sound. The classic ICA tutorial says plainly that it leaves time delays out of the model. Undoing delays and echoes needs a whole filter per microphone instead of a single weight. That is not on this page.
+    </p>
+  </div>
+
+  <div class="card">
+    <p class="step">STEP 11 OF 11</p>
+    <h2>How to notice, when nobody gives you the answer</h2>
+    <p>
+      With real data there is no leak column, so I tried two checks that need no answer. The first: un-mix each half of the recording separately and see whether the two recipes agree. The second: shift one output by 1 to 40 samples and see whether it is linked to the other, because independent sounds stay unrelated at every shift.
+      Two pure noises fail the first check (<span data-m="splitTwo">10.7%</span> disagreement) and pass the second. The delay and the missing microphone pass the first almost perfectly (<span data-m="splitLate">0.02%</span> and <span data-m="splitCrowd">0.04%</span>) and fail the second.
+      So agreement only shows that ICA found <i>something</i> stable. It does not show that the sounds are separated. Run both.
+    </p>
+    <div class="tblwrap"><table class="num" id="tChecks"></table></div>
+    <p class="note">
+      The shifted link is at most <span data-m="echoClean">0.015</span> in the three clean cases, <span data-m="echoCrowd">0.052</span> with a missing microphone, which is easy to overlook, and <span data-m="echoLate">0.212</span> with the delay. Neither check is proof: if the two halves each pick a turn at random, they still agree to within 1% about <span data-m="agree">13%</span> of the time.
+      With the missing microphone the curve has two peaks of nearly equal height, so another search method can disagree more between the halves than FastICA does. The second check needs sounds with a pitch or rhythm of their own.
+    </p>
+    <h3>What this page does not cover</h3>
+    <p>
+      No voices and no real room: every sound is generated, and the only room effect I tried is a single clean delay. Microphones here add no noise of their own, which real ones do. The sounds do not move, and I always knew how many there were.
+      I do not cover sounds that depend on each other, such as two instruments on the same beat, or methods for more sounds than microphones, which need extra assumptions. ICA is also used on brain recordings and images, and I tested neither.
+    </p>
+  </div>
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <p class="step">STEP 1 OF 9</p>
+    <h2>Make sounds whose answer you know</h2>
+    <p>
+      You can only measure a leak if you know the real sounds, so generate them. A sawtooth is a counter that wraps round. <code>level</code> centres a signal and gives it power 1, so &ldquo;share of the power&rdquo; means the same for every sound.
+      Every block below is printed from the code this page is running, not retyped.
+    </p>
+    <pre id="codeSounds"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 2 OF 9</p>
+    <h2>Mix them, and keep each sound&rsquo;s part for scoring</h2>
+    <p>
+      A microphone adds up every sound, each at its own loudness and, if you ask for it, a little late. <code>parts</code> holds what each sound contributes on its own. The un-mixing code never sees it.
+    </p>
+    <pre id="codeRecord"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 3 OF 9</p>
+    <h2>The axes of a cloud</h2>
+    <p>
+      PCA needs the covariance (how each pair of recordings moves together) and its eigenvectors, the directions in which the cloud is longest and shortest. For matrices this small, Jacobi&rsquo;s method is enough: rotate one pair of axes at a time until nothing is left off the diagonal.
+    </p>
+    <pre id="codeEigen"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 4 OF 9</p>
+    <h2>Whiten</h2>
+    <p>
+      Centre, turn to those axes, and divide by the spread. The outputs of this function are PCA&rsquo;s answer on the Look tab. Check that their covariance is the identity matrix before you go on, because every later step relies on it.
+    </p>
+    <pre id="codeWhiten"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 5 OF 9</p>
+    <h2>One FastICA step</h2>
+    <p>
+      <code>w</code> is one row of weights. The step averages <code>z &times; tanh(w&middot;z)</code> over the recording and subtracts <code>w</code> times the average slope of tanh. That is Newton&rsquo;s method for the peak you saw on the Look tab.
+      <code>evenOut</code> then makes the rows perpendicular again, so two outputs cannot both run to the same sound.
+    </p>
+    <pre id="codeStep"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 6 OF 9</p>
+    <h2>Repeat until it stops turning</h2>
+    <p>
+      Compare directions with the absolute value, because a row may flip its sign on every step without really moving. Keep a limit on the number of steps: with two Gaussian sounds, <span data-m="stuck">180</span> of <span data-m="runs100">1,000</span> runs had not settled after 100.
+      The final recipe <code>U</code> is the turn times the whitening, one matrix that applies directly to the microphones.
+    </p>
+    <pre id="codeUnmix"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 7 OF 9</p>
+    <h2>Score the leak, and score the setup too</h2>
+    <p>
+      Push each sound&rsquo;s part through the recipe and see how much power arrives in each output. Since the order is arbitrary, try every way of pairing outputs with sounds and keep the best.
+      <code>bestPossible</code> finds the least leak any fixed weights could reach, which tells you whether to blame the method or the microphones.
+    </p>
+    <pre id="codeLeak"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 8 OF 9</p>
+    <h2>Two checks for when there is no answer</h2>
+    <p>
+      These are the ones to keep for real data. <code>halves</code> asks whether the recipe is stable, <code>echo</code> asks whether the outputs are really unrelated. Each catches a failure that the other one misses.
+    </p>
+    <pre id="codeChecks"></pre>
+  </div>
+  <div class="card">
+    <p class="step">STEP 9 OF 9</p>
+    <h2>Self-check</h2>
+    <p>Everything below runs in your browser when the page opens, on the same code as the demo.</p>
+    <div id="selftest"><p class="note" style="margin:0">Running the measurements&hellip;</p></div>
+    <h3>Sources</h3>
+    <p class="note" style="margin:0">
+      Hyv&auml;rinen and Oja (2000), <a href="https://www.cs.helsinki.fi/u/ahyvarin/papers/NN00new.pdf">Independent component analysis: algorithms and applications</a>: the tutorial. The cocktail party example, the order and loudness ambiguities, why Gaussian sounds are excluded, and the remark that time delays are left out.<br />
+      Hyv&auml;rinen (1999), <a href="https://www.cs.helsinki.fi/u/ahyvarin/papers/TNN99new.pdf">Fast and robust fixed-point algorithms for independent component analysis</a>: the FastICA step and the log cosh measure.<br />
+      Tichavsk&yacute;, Koldovsk&yacute; and Oja (2006), <a href="https://asap.ite.tul.cz/wp-content/uploads/sites/3/2016/04/fastica.pdf">Performance analysis of the FastICA algorithm</a>: equation 23 is the formula and Table II the reference values in step 8.<br />
+      Pan, Matilainen, Taskinen and Nordhausen (2021), <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9540980/">A review of second-order blind identification methods</a>: AMUSE, the method that uses time.<br />
+      <a href="https://en.wikipedia.org/wiki/Speed_of_sound">Speed of sound</a>: about 343 m/s in air at 20 &deg;C.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap" style="padding-top:0;padding-bottom:0">
+    <p style="margin:0">
+      MLFromZero &middot; Day 86 &middot; Independent component analysis. All sounds on this page are generated and every run is seeded.
+      Previous: <a href="day85-metropolis-mcmc.html">Day 85, MCMC with the Metropolis algorithm</a>.
+    </p>
+  </div>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// INDEPENDENT COMPONENT ANALYSIS, WITH FASTICA
+//
+// The job: several microphones each record a different blend of the same
+// sounds. Nobody knows the sounds or the blend. Recover the sounds.
+//
+//   WHITEN    make the recordings uncorrelated and equally loud
+//   TURN      rotate them until each output looks as little like a
+//             Gaussian (normal) distribution as it can
+//   SCORE     the share of each output's power that is the wrong sound
+//
+// The first step is PCA. It leaves the rotation open, and the second step
+// finds it. Every sound here is generated, not recorded, so the right
+// answer is known and the leak can be measured exactly.
+// Every random number comes from a seed, and nothing reads the clock.
+// ======================================================================
+const ENGINE = (() => {
+
+  // ------------------------------------------------------ seeded numbers
+  // sfc32: 128 bits of state, so separate streams stay separate.
+  function rng(seed, stream) {
+    const s = Int32Array.of(seed, stream || 0, 0x9E3779B9, 1);
+    const next = () => {
+      const t = (s[0] + s[1] + s[3]) | 0;
+      s[3]++;
+      s[0] = s[1] ^ (s[1] >>> 9);
+      s[1] = s[2] + (s[2] << 3);
+      s[2] = ((s[2] << 21) | (s[2] >>> 11)) + t;
+      return (t >>> 0) / 4294967296;
+    };
+    for (let i = 0; i < 16; i++) next();
+    return next;
+  }
+  // Gaussian numbers, from a random point inside a circle.
+  function normals(r) {
+    return () => {
+      let u, v, d;
+      do { u = 2 * r() - 1; v = 2 * r() - 1; d = u * u + v * v; } while (d >= 1 || d === 0);
+      return u * Math.sqrt(-2 * Math.log(d) / d);
+    };
+  }
+  const fill = (n, f) => { const x = new Float64Array(n); for (let t = 0; t < n; t++) x[t] = f(t); return x; };
+  const average = (x) => { let s = 0; for (const v of x) s += v; return s / x.length; };
+  // Centre on 0 and give every signal the same power, 1.
+  function level(x) {
+    const m = average(x), p = average(x.map((v) => (v - m) * (v - m)));
+    return x.map((v) => (v - m) / Math.sqrt(p));
+  }
+
+  // --------------------------------------------------------- the sounds
+  // Four seconds each. `take` picks another stretch of random noise.
+  const SEED = 20270101, RATE = 8000, N = 4 * RATE;
+  const TUNE = [0, 4, 7, 12, 9, 7, 4, 2, 0, 7, 4, 9, 12, 7, 2, 4], BASS = [98, 131, 110, 147];
+  const SOUNDS = {
+    // a plucked string: a new note every quarter second, each dying away
+    pluck: () => fill(N, (t) => {
+      const a = (t % 2000) / RATE, f = 2 * Math.PI * 330 * Math.pow(2, TUNE[Math.floor(t / 2000)] / 12) * a;
+      return Math.exp(-14 * a) * (Math.sin(f) + Math.sin(2 * f) / 2 + Math.sin(3 * f) / 4);
+    }),
+    // a buzzing bass: a sawtooth wave, one note per second
+    buzz: () => { let phase = 0; return fill(N, (t) => { phase += BASS[Math.floor(t / RATE)] / RATE; return 2 * (phase % 1) - 1; }); },
+    // a shaker: three short bursts of noise per second
+    shaker: () => { const z = normals(rng(SEED, 1)); return fill(N, (t) => z() * Math.exp(-40 * ((t + 900) % 2667) / RATE)); },
+    // pure hiss: independent Gaussian numbers
+    hiss: (take) => fill(N, normals(rng(SEED + (take || 0), 2))),
+    hiss2: (take) => fill(N, normals(rng(SEED + (take || 0), 3)))
+  };
+  // How loudly each sound (column) arrives at each microphone (row).
+  // Every sound is loudest in its own microphone.
+  const MIX = [[1, 0.7, 0.5], [0.45, 1, 0.6], [0.6, 0.35, 1]];
+  const SCENES = {
+    duo:   { sounds: ["pluck", "buzz"], mics: 2, delay: 0 },
+    late:  { sounds: ["pluck", "buzz"], mics: 2, delay: 1 },
+    trio:  { sounds: ["pluck", "buzz", "shaker"], mics: 3, delay: 0 },
+    crowd: { sounds: ["pluck", "buzz", "shaker"], mics: 2, delay: 0 },
+    one:   { sounds: ["pluck", "hiss"], mics: 2, delay: 0 },
+    two:   { sounds: ["hiss", "hiss2"], mics: 2, delay: 0, take: 6 }
+  };
+
+  // ------------------------------------------------------- small matrices
+  const times = (A, B) => A.map((row) => B[0].map((_, j) => row.reduce((s, v, k) => s + v * B[k][j], 0)));
+  const unit = (k) => Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? 1 : 0)));
+  // Weights (one row per output) applied to signals (one row per microphone).
+  function blend(W, X) {
+    return W.map((w) => fill(X[0].length, (t) => { let s = 0; for (let i = 0; i < w.length; i++) s += w[i] * X[i][t]; return s; }));
+  }
+  // How every pair of signals moves together, one of them `lag` samples late.
+  function covariance(X, lag) {
+    const n = X[0].length, d = lag || 0;
+    return X.map((a) => X.map((b) => { let s = 0; for (let t = d; t < n; t++) s += a[t] * b[t - d]; return s / (n - d); }));
+  }
+  // The axes of a symmetric matrix, by Jacobi rotations. Rows, largest first.
+  function eigen(S) {
+    const n = S.length, A = S.map((r) => r.slice()), V = unit(n);
+    for (let sweep = 0; sweep < 30; sweep++) for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(A[p][q]) <= 1e-17 * (Math.abs(A[p][p]) + Math.abs(A[q][q]))) continue;
+      const h = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = (h < 0 ? -1 : 1) / (Math.abs(h) + Math.sqrt(h * h + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const a = A[k][p], b = A[k][q]; A[k][p] = c * a - s * b; A[k][q] = s * a + c * b; }
+      for (const M of [A, V]) for (let k = 0; k < n; k++) { const a = M[p][k], b = M[q][k]; M[p][k] = c * a - s * b; M[q][k] = s * a + c * b; }
+    }
+    const order = A.map((_, i) => i).sort((i, j) => A[j][j] - A[i][i]);
+    return { values: order.map((i) => A[i][i]), vectors: order.map((i) => V[i]) };
+  }
+
+  // ------------------------------------------------- what the microphones hear
+  // Microphone i hears sound j at loudness A[i][j], and `delay` samples late
+  // if it is not that sound's own microphone. (The clip wraps round.)
+  // parts[j] is what sound j alone contributes: it is used only for scoring.
+  function record(S, A, delay) {
+    const n = S[0].length, alone = S.map((s, j) => A.map((row, i) => {
+      const late = i === j ? 0 : delay || 0;
+      return fill(n, (t) => row[j] * s[t < late ? t - late + n : t - late]);
+    }));
+    return { X: A.map((_, i) => fill(n, (t) => { let s = 0; for (const a of alone) s += a[i][t]; return s; })), parts: alone.map((a) => covariance(a)) };
+  }
+
+  // ------------------------------------------------ step 1: whiten, which is PCA
+  // Turn to the axes of the cloud, then divide each axis by its spread.
+  function whiten(X) {
+    const C = X.map((x) => { const m = average(x); return x.map((v) => v - m); });
+    const { values, vectors } = eigen(covariance(C));
+    const V = vectors.map((v, i) => v.map((a) => a / Math.sqrt(values[i])));
+    return { V, Z: blend(V, C) };
+  }
+
+  // ------------------------------------------------ step 2: turn, which is FastICA
+  // Make the rows perpendicular again, moving each as little as possible.
+  function evenOut(W) {
+    const { values, vectors } = eigen(times(W, W[0].map((_, j) => W.map((r) => r[j]))));
+    const root = values.map((_, i) => values.map((_, j) => vectors.reduce((s, v, k) => s + v[i] * v[j] / Math.sqrt(values[k]), 0)));
+    return times(root, W);
+  }
+  // One step: every output is pulled towards where it looks less Gaussian.
+  function icaStep(Z, W, cube) {
+    const k = Z.length, n = Z[0].length;
+    return evenOut(W.map((w) => {
+      const pull = new Float64Array(k);
+      let slope = 0;
+      for (let t = 0; t < n; t++) {
+        let y = 0;
+        for (let i = 0; i < k; i++) y += w[i] * Z[i][t];
+        const g = cube ? y * y * y : Math.tanh(y);
+        for (let i = 0; i < k; i++) pull[i] += g * Z[i][t];
+        slope += cube ? 3 * y * y : 1 - g * g;
+      }
+      return w.map((v, i) => (pull[i] - slope * v) / n);
+    }));
+  }
+  // Repeat until no row turns any more. The sign of a row means nothing.
+  function fastica(Z, o = {}) {
+    let W = o.start || unit(Z.length), turned = 1;
+    const trail = [W], most = o.most || 100;
+    while (turned > 1e-10 && trail.length <= most) {
+      const next = icaStep(Z, W, o.cube);
+      turned = Math.max(...next.map((w, i) => 1 - Math.abs(w.reduce((s, v, j) => s + v * W[i][j], 0))));
+      trail.push(W = next);
+    }
+    return { W, trail, steps: trail.length - 1, settled: turned <= 1e-10 };
+  }
+  function unmix(X, o) {
+    const { V, Z } = whiten(X), f = fastica(Z, o);
+    return { V, Z, ...f, U: times(f.W, V) };
+  }
+  // Another way to find the turn: ignore the shape of the values and look at
+  // how each signal resembles itself one sample later.
+  function byTime(Z) {
+    const C = covariance(Z, 1);
+    return eigen(C.map((r, i) => r.map((v, j) => (v + C[j][i]) / 2))).vectors;
+  }
+
+  // -------------------------------------------------------- how far from Gaussian
+  const logcosh = (y) => { const a = Math.abs(y); return a + Math.log1p(Math.exp(-2 * a)) - Math.LN2; };
+  // the average of log cosh over a true Gaussian
+  const BELL = (() => { let s = 0; for (let i = -4000; i < 4000; i++) { const z = (i + 0.5) / 400; s += logcosh(z) * Math.exp(-z * z / 2) / 400; } return s / Math.sqrt(2 * Math.PI); })();
+  function unlike(y) { let s = 0; for (const v of y) s += logcosh(v); return Math.abs(s / y.length - BELL); }
+  const turnBy = (deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[c, s], [-s, c]]; };
+  // Kurtosis: 0 for a Gaussian, positive for spiky, negative for flat.
+  function kurtosis(x) { const y = level(x); return average(y.map((v) => v * v * v * v)) - 3; }
+
+  // -------------------------------------------------------------- scoring
+  // The share of each output's power that comes from each sound.
+  function shares(U, parts) {
+    return U.map((u) => {
+      const p = parts.map((C) => u.reduce((s, a, i) => s + u.reduce((q, b, j) => q + a * b * C[i][j], 0), 0)), all = p.reduce((a, b) => a + b);
+      return p.map((v) => v / all);
+    });
+  }
+  // Give each output a different sound, as kindly as possible. The rest is leak.
+  function leak(U, parts) {
+    const P = shares(U, parts);
+    const pick = (i, used) => (i === P.length ? { kept: 0, own: [] } : P[i].map((v, j) => {
+      if (used.includes(j)) return { kept: -1, own: [] };
+      const rest = pick(i + 1, [...used, j]);
+      return { kept: v + rest.kept, own: [j, ...rest.own] };
+    }).reduce((a, b) => (b.kept > a.kept ? b : a)));
+    const own = pick(0, []).own, each = own.map((j, i) => 1 - P[i][j]);
+    return { mean: average(each), each, own };
+  }
+  // The least leak that ANY fixed weights could reach, one figure per sound,
+  // worked out from the answer. No method of this kind can do better.
+  function bestPossible(parts) {
+    const all = parts[0].map((r, i) => r.map((_, j) => parts.reduce((s, C) => s + C[i][j], 0)));
+    const { values, vectors } = eigen(all), V = vectors.map((v, i) => v.map((a) => a / Math.sqrt(values[i]))), T = V[0].map((_, i) => V.map((r) => r[i]));
+    return parts.map((C) => Math.max(0, 1 - eigen(times(times(V, C), T)).values[0]));
+  }
+
+  // ----------------------------------- two checks that do not need the answer
+  // Un-mix each half of the recording on its own, play both recipes on the
+  // whole of it, and see how much of one result is missing from the other.
+  function halves(X, o) {
+    const h = X[0].length >> 1;
+    return disagree(...[0, h].map((from) => unmix(X.map((x) => x.subarray(from, from + h)), o).U), X);
+  }
+  function disagree(Ua, Ub, X) {
+    const P = blend(Ua, X).map(level), Q = blend(Ub, X).map(level);
+    return average(P.map((p) => 1 - Math.max(...Q.map((q) => average(p.map((v, t) => v * q[t])) ** 2))));
+  }
+  // Independent outputs stay unrelated when one is shifted in time.
+  function echo(Y) {
+    let top = 0;
+    for (let lag = 1; lag <= 40; lag++) covariance(Y, lag).forEach((r, i) => r.forEach((v, j) => { if (i !== j) top = Math.max(top, Math.abs(v)); }));
+    return top;
+  }
+
+  // ================================================================ labs
+  // Each measurement runs once and is remembered. The heavy ones are split
+  // into parts so that the page never freezes.
+  const memo = {};
+  const once = (key, f) => (key in memo ? memo[key] : (memo[key] = f()));
+  const middle = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+
+  // One recording of the generated sounds, un-mixed and scored.
+  function scene(c, take) {
+    const S = c.sounds.map((name) => level(SOUNDS[name](take === undefined ? c.take : take)));
+    return record(S, MIX.slice(0, c.mics).map((row) => row.slice(0, S.length)), c.delay);
+  }
+  const lateBy = (delay) => ({ ...SCENES.duo, delay }), DELAYS = [0, 1, 2, 4, 8, 16];
+  function labScene(c) {
+    return once("scene " + JSON.stringify(c), () => {
+      const { X, parts } = scene(c), { V, Z, W, U, steps } = unmix(X), ica = leak(U, parts), best = bestPossible(parts);
+      return { mic: leak(unit(c.mics), parts).mean, pca: leak(V, parts).mean, ica: ica.mean, each: ica.each, own: ica.own, steps, best: average(ica.own.map((j) => best[j])), bests: best, X, Y: blend(W, Z) };
+    });
+  }
+  const labHalves = (c) => once("halves " + JSON.stringify(c), () => halves(labScene(c).X));
+  const labEcho = (c) => once("echo " + JSON.stringify(c), () => echo(labScene(c).Y));
+
+  // Short invented recordings: two signals of independent random numbers.
+  const DRAW = { flat: (r) => r() - 0.5, spiky: (r) => (r() < 0.5 ? 1 : -1) * Math.log(1 - r()), bell: (r, z) => z() };
+  function world(pair, n, id, o = {}) {
+    const r = rng(SEED + n, id), z = normals(r), S = pair.map((kind) => level(fill(n, () => DRAW[kind](r, z))));
+    const turn = turnBy(360 * r()), { X, parts } = record(S, [MIX[0].slice(0, 2), MIX[1].slice(0, 2)]), f = unmix(X, { start: turn, cube: o.cube });
+    return { leak: leak(f.U, parts).mean, settled: f.settled };
+  }
+  // `runs` recordings, worked out a few at a time.
+  const PER = (n) => Math.max(5, Math.min(50, Math.round(25000 / n)));
+  function worldsPart(pair, n, o, part) {
+    return once(["worlds", pair, n, JSON.stringify(o), part].join(" "), () => Array.from({ length: PER(n) }, (_, i) => world(pair, n, part * PER(n) + i, o)));
+  }
+  function worlds(pair, n, o, runs) {
+    return once(["all", pair, n, JSON.stringify(o), runs].join(" "), () => {
+      const all = [];
+      for (let p = 0; all.length < runs; p++) all.push(...worldsPart(pair, n, o, p));
+      const L = all.map((a) => a.leak);
+      return { runs: all.length, mean: average(L), mid: middle(L), worst: Math.max(...L), settled: all.filter((a) => a.settled).length };
+    });
+  }
+  const SIZES = [30, 100, 300, 1000, 3000];
+
+  // Two Gaussian signals, one of them slow: each value keeps 0.9 of the last.
+  function colourPart(part) {
+    return once("colour " + part, () => Array.from({ length: 10 }, (_, i) => {
+      const r = rng(SEED + 9, part * 10 + i), z = normals(r);
+      let slow = 0;
+      const S = [level(fill(1000, () => (slow = 0.9 * slow + z()))), level(fill(1000, z))], { X, parts } = record(S, [MIX[0].slice(0, 2), MIX[1].slice(0, 2)]), { V, Z } = whiten(X);
+      return { time: leak(times(byTime(Z), V), parts).mean, shape: leak(times(fastica(Z, { start: turnBy(360 * r()) }).W, V), parts).mean };
+    }));
+  }
+  function labColour() {
+    return once("colour", () => { const all = []; for (let p = 0; p < 10; p++) all.push(...colourPart(p)); return { runs: all.length, time: average(all.map((c) => c.time)), shape: average(all.map((c) => c.shape)) }; });
+  }
+  // PCA on random mixes of two equally loud, unrelated sounds.
+  function labMixes() {
+    return once("mixes", () => {
+      const z = normals(rng(SEED, 50));
+      return average(Array.from({ length: 20000 }, () => {
+        const A = [[z(), z()], [z(), z()]], parts = [0, 1].map((j) => A.map((a) => A.map((b) => a[j] * b[j])));
+        return leak(eigen(A.map((a) => A.map((b) => a[0] * b[0] + a[1] * b[1]))).vectors, parts).mean;
+      }));
+    });
+  }
+  // PCA does work when the sounds arrive at right angles and at different loudness.
+  function labRightAngle() {
+    return once("right angle", () => {
+      const S = ["pluck", "buzz"].map((name) => level(SOUNDS[name]())), c = Math.cos(0.5), s = Math.sin(0.5);
+      const { X, parts } = record(S, [[c, -s / 2], [s, c / 2]]);
+      return leak(whiten(X).V, parts).mean;
+    });
+  }
+  // The same two sounds (their first half second), un-mixed from 200 random mixes,
+  // each from a random starting turn. Which order and which signs come out?
+  const REPEATS = 200;
+  function repeatPart(part) {
+    return once("repeat " + part, () => {
+      const S = ["pluck", "buzz"].map((name) => level(SOUNDS[name]().subarray(0, RATE / 2)));
+      return Array.from({ length: 5 }, (_, i) => {
+        const r = rng(SEED + 7, part * 5 + i), z = normals(r), A = [[z(), z()], [z(), z()]], { X, parts } = record(S, A);
+        const f = unmix(X, { start: turnBy(360 * r()) }), { mean, own } = leak(f.U, parts), G = times(f.U, A);
+        return { leak: mean, steps: f.steps, kind: own.map((j, k) => (G[k][j] < 0 ? "&minus;" : "+") + ["string", "bass"][j]).join(", ") };
+      });
+    });
+  }
+  function labRepeat() {
+    return once("repeat", () => {
+      const all = [], kinds = {};
+      for (let p = 0; all.length < REPEATS; p++) all.push(...repeatPart(p));
+      for (const a of all) kinds[a.kind] = (kinds[a.kind] || 0) + 1;
+      const L = all.map((a) => a.leak), S = all.map((a) => a.steps);
+      return { runs: all.length, kinds, low: Math.min(...L), high: Math.max(...L), fewest: Math.min(...S), most: Math.max(...S) };
+    });
+  }
+  // Every step of FastICA on the two sounds, starting from PCA's answer.
+  function labClimb() {
+    return once("climb", () => {
+      const { X, parts } = scene(SCENES.duo), { V, Z, trail } = unmix(X);
+      return trail.map((W) => ({ turn: (Math.atan2(W[0][1], W[0][0]) * 180 / Math.PI + 360) % 90, far: blend(W, Z).reduce((s, y) => s + unlike(y), 0), leak: leak(times(W, V), parts).mean }));
+    });
+  }
+  function labKurtosis() {
+    return once("kurtosis", () => {
+      const S = SCENES.duo.sounds.map((name) => level(SOUNDS[name]())), k = S.map(kurtosis), { X } = scene(SCENES.duo), f = unmix(X);
+      const mix = X.map((x, i) => { const [a, b] = MIX[i]; return { got: kurtosis(x), rule: (a ** 4 * k[0] + b ** 4 * k[1]) / (a * a + b * b) ** 2 }; });
+      return { sounds: k, mix, ica: blend(f.W, f.Z).map(kurtosis), pca: f.Z.map(kurtosis), hiss: kurtosis(SOUNDS.hiss()), together: covariance(S)[0][1], before: covariance(X), after: covariance(f.Z) };
+    });
+  }
+  // The published large-sample formula for the leak of this algorithm, times n.
+  // Averages over a distribution are taken at 20,000 evenly spaced quantiles.
+  function formula(pair) {
+    const q = { flat: (u) => Math.sqrt(3) * (2 * u - 1), spiky: (u) => (u < 0.5 ? Math.log(2 * u) : -Math.log(2 - 2 * u)) / Math.SQRT2 };
+    const [a, b] = pair.map((kind) => {
+      const s = fill(20000, (i) => q[kind]((i + 0.5) / 20000)), mu = average(s.map((v) => v * Math.tanh(v))), beta = average(s.map((v) => Math.tanh(v) ** 2));
+      return { noise: beta - mu * mu, tau: Math.abs(mu - (1 - beta)) };
+    });
+    return (a.noise + b.noise + (a.tau ** 2 + b.tau ** 2) / 2) / (a.tau + b.tau) ** 2;
+  }
+  // Table II of the same paper: loudness of the right signal over the wrong one,
+  // in decibels, at 1,000 samples, for [tanh, cube].
+  const PUBLISHED = { flat: [32.3, 33.3], spiky: [29.0, 24.9] }, decibels = (x) => 10 * Math.log10((1 - x) / x);
+
+  // the runs behind each table, in one place
+  const BELLS = [["flat", "spiky"], ["bell", "spiky"], ["bell", "bell"]], RUNS = { 100: 1000, 500: 300 };
+  const labBell = (pair, n) => worlds(pair, n, {}, RUNS[n]);
+  const labSize = (n) => worlds(["flat", "spiky"], n, {}, 200), labPaper = (kind, cube) => worlds([kind, kind], 1000, cube ? { cube: true } : {}, 1000);
+  const AIR = 34300;                                   // speed of sound, cm per second
+  const RANDOM_TURN = 0.5 - 1 / Math.PI;               // the average leak after a random turn
+  const AGREE = Math.asin(0.1) / (Math.PI / 4);        // how often two random turns agree to within 1% of power
+
+  // Every number quoted in the text of this page, formatted from the
+  // measurements above. The self-check compares the text with this.
+  function facts() {
+    return once("facts", () => {
+      const f = (x, d) => x.toFixed(d || 0).replace("-", "\u2212"), pct = (x, d) => f(100 * x, d === undefined ? 1 : d) + "%", big = (x) => x.toLocaleString("en-US");
+      const S = {}, H = {}, O = {}, K = labKurtosis(), C = labClimb(), R = labRepeat(), B = (i, n) => labBell(BELLS[i], n), late = (d) => labScene(lateBy(d)), T = labColour();
+      for (const k in SCENES) { S[k] = labScene(SCENES[k]); H[k] = labHalves(SCENES[k]); O[k] = labEcho(SCENES[k]); }
+      const clean = ["duo", "one", "trio"], dB = (kind, cube) => f(decibels(labPaper(kind, cube).mean), 1), crowd = (j) => S.crowd.each[S.crowd.own.indexOf(j)];
+      return {
+        seed: String(SEED), mic: pct(S.duo.mic), pca: pct(S.duo.pca), ica: pct(S.duo.ica, 3), late: pct(S.late.ica), lateBest: pct(S.late.best),
+        trio: pct(S.trio.ica, 3), crowd: pct(S.crowd.ica), crowdBest: pct(S.crowd.best), crowdString: pct(crowd(0)), crowdBass: pct(crowd(1)), two: pct(S.two.ica), shakerBest: pct(S.crowd.bests[2], 0),
+        mixes: pct(labMixes()), turn: pct(RANDOM_TURN), right: pct(labRightAngle(), 2), together: f(K.together, 3),
+        kString: f(K.sounds[0], 2), kBass: f(K.sounds[1], 2), kMic1: f(K.mix[0].got, 2), kMic2: f(K.mix[1].got, 2),
+        steps: String(S.duo.steps), angle: f(C[C.length - 1].turn, 1), farPca: f(C[0].far, 3), farIca: f(C[C.length - 1].far, 3), leak2: pct(C[2].leak), leak3: pct(C[3].leak, 3),
+        repeats: String(R.runs), same: pct(R.low, 3), kindLow: String(Math.min(...Object.values(R.kinds))), kindHigh: String(Math.max(...Object.values(R.kinds))), fewest: String(R.fewest), most: String(R.most),
+        none100: pct(B(0, 100).mean, 0), one100: pct(B(1, 100).mean, 0), two100: pct(B(2, 100).mean, 0), none500: pct(B(0, 500).mean, 2), one500: pct(B(1, 500).mean, 2),
+        runs100: big(B(2, 100).runs), stuck: String(10 * Math.round((B(2, 100).runs - B(2, 100).settled) / 10)), timeRuns: String(T.runs), byTime: pct(T.time, 2),
+        size30: pct(labSize(30).mean), size100: pct(labSize(100).mean), size1000: pct(labSize(1000).mean, 2), rule: f(formula(["flat", "spiky"]), 2), rule30: pct(formula(["flat", "spiky"]) / 30),
+        flatTanh: dB("flat"), flatCube: dB("flat", 1), spikyTanh: dB("spiky"), spikyCube: dB("spiky", 1),
+        cm1: f(AIR / RATE, 1), cm16: f(16 * AIR / RATE), late16: pct(late(16).ica), agree: pct(AGREE, 0),
+        splitTwo: pct(H.two), splitCrowd: pct(H.crowd, 2), splitLate: pct(H.late, 2),
+        echoClean: f(Math.max(...clean.map((k) => O[k])), 3), echoCrowd: f(O.crowd, 3), echoLate: f(O.late, 3)
+      };
+    });
+  }
+
+  return { rng, normals, fill, average, level, SEED, RATE, N, SOUNDS, MIX, SCENES, times, unit, blend, covariance, eigen, record, whiten, evenOut, icaStep, fastica, unmix, byTime,
+           logcosh, BELL, unlike, turnBy, kurtosis, shares, leak, bestPossible, halves, disagree, echo,
+           scene, lateBy, DELAYS, labScene, labHalves, labEcho, DRAW, world, PER, worldsPart, worlds, SIZES, colourPart, labColour, labMixes, labRightAngle,
+           REPEATS, repeatPart, labRepeat, labClimb, labKurtosis, formula, PUBLISHED, decibels, BELLS, RUNS, labBell, labSize, labPaper, AIR, RANDOM_TURN, AGREE, facts };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+function showTab(name) {
+  for (const t of ["look", "und", "build"]) document.getElementById(t).classList.toggle("hidden", t !== name);
+  document.getElementById("tabLook").classList.toggle("tab-active", name === "look");
+  document.getElementById("tabUnd").classList.toggle("tab-active", name === "und");
+  document.getElementById("tabBuild").classList.toggle("tab-active", name === "build");
+}
+const el = (id) => document.getElementById(id);
+function table(id, head, rows) {
+  el(id).innerHTML =
+    "<tr>" + head.map((h) => "<th>" + h + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr" + (r.cls ? ' class="' + r.cls + '"' : "") + ">" +
+      r.cells.map((c, i) => "<td" + (i === 0 ? ' class="txt"' : "") + ">" + c + "</td>").join("") + "</tr>").join("");
+}
+function selfCheckPanel(fn) {
+  const out = []; let n = 0, bad = 0;
+  const t = (label, cond, detail = "") => {
+    n += 1;
+    if (!cond) { bad += 1; console.error("self-check failed: " + label + " | " + detail); }
+    out.push('<div><span class="' + (cond ? "ok" : "warn") + '">' + (cond ? "PASS" : "FAIL") +
+      '</span><span>' + label + '</span><span class="m">' + detail + "</span></div>");
+  };
+  fn(t);
+  el("selftest").innerHTML =
+    '<p class="note" style="margin:0 0 8px"><b class="' + (bad ? "warn" : "ok") + '">' +
+    (bad ? "FAILED &mdash; " + bad + " of " + n + " checks failing" : "PASSED &mdash; " + n + " checks, all passing") +
+    "</b>.</p>" + out.join("");
+}
+const fx = (x, d) => (Number(x.toFixed(d)) === 0 ? 0 : x).toFixed(d).replace("-", "−");
+const big = (x) => Math.round(x).toLocaleString("en-US");
+const pct = (x, d) => fx(100 * x, d === undefined ? 1 : d) + "%";
+// leaks run from 50% down to 0.0004%, so small ones get more digits
+const wrong = (x) => pct(x, x >= 0.01 ? 1 : x >= 0.001 ? 2 : x >= 0.00001 ? 3 : 4);
+const pill = (kind, text) => '<span class="pill ' + kind + '">' + text + "</span>";
+
+// ================================================================ LOOK
+const { SCENES, N, RATE, AIR } = ENGINE;
+const LOOKS = {
+  pluck: ["plucked string", "#9333ea"], buzz: ["buzzing bass", "#0d9488"], shaker: ["shaker", "#d97706"], hiss: ["noise", "#64748b"], hiss2: ["another noise", "#0284c7"]
+};
+const PRESETS = [
+  ["Two sounds", "duo", 0], ["Three sounds, three microphones", "trio", 0], ["One is pure noise", "one", 0],
+  ["Both are pure noise", "two", 0], ["Three sounds, two microphones", "crowd", 0], ["One sample late", "duo", 1]
+];
+const demo = { key: "duo", late: 0, take: 0, turn: 0, run: 0 };
+let now = null;                                       // everything worked out for the current recording
+const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms || 0));
+
+// ---- sound. The audio device is only opened by a press of a button.
+let audio = null, playing = null;
+function stopSound() {
+  if (!playing) return;
+  const p = playing; playing = null;
+  p.source.onended = null;
+  try { p.source.stop(); } catch { /* already over */ }
+  p.button.classList.remove("on");
+}
+function play(signal, button) {
+  const same = playing && playing.button === button;
+  stopSound();
+  if (same) return;
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  const buffer = audio.createBuffer(1, signal.length, RATE), data = buffer.getChannelData(0), y = ENGINE.level(signal);
+  // equal loudness for every clip, kept low, with a short fade at both ends
+  const gain = Math.min(0.09, 0.5 / peak(y));
+  for (let t = 0; t < y.length; t++) data[t] = y[t] * gain * Math.min(1, t / 80, (y.length - 1 - t) / 80);
+  const source = audio.createBufferSource();
+  source.buffer = buffer; source.connect(audio.destination);
+  source.onended = () => { if (playing && playing.source === source) stopSound(); };
+  source.start();
+  button.classList.add("on");
+  playing = { source, button };
+}
+const peak = (x) => { let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); return m; };
+
+// ---- drawing
+function wave(x) {                                    // lowest and highest value in each of 150 slots
+  const W = 300, H = 56, slots = 150, n = Math.floor(x.length / slots), up = [], down = [], top = peak(x);
+  for (let s = 0; s < slots; s++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let t = s * n; t < (s + 1) * n; t++) { if (x[t] < lo) lo = x[t]; if (x[t] > hi) hi = x[t]; }
+    const X = (s + 0.5) * W / slots, Y = (v) => (H / 2 - v / top * (H / 2 - 2)).toFixed(1);
+    up.push(X + " " + Y(hi)); down.push(X + " " + Y(lo - top / 60));
+  }
+  return '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true"><path d="M' + up.concat(down.reverse()).join("L") + 'Z"/></svg>';
+}
+const NAMES = { pCloud: "Scatter plot of the two outputs at the chosen turn", pCurve: "Distance from a Gaussian at every turn from 0 to 90 degrees" };
+function plot(host, height, xr, yr, xt, yt, body) {
+  const W = Math.max(240, Math.round(el(host).clientWidth || 520)), L = 40, R = 8, top = 8, B = 20;
+  const x = (v) => L + (W - L - R) * (v - xr[0]) / (xr[1] - xr[0]), y = (v) => top + (height - top - B) * (yr[1] - v) / (yr[1] - yr[0]);
+  const lab = (v) => String(+v.toFixed(2)).replace("-", "−");
+  let g = "";
+  for (const v of yt) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="' + (v === 0 ? "#cbd5e1" : "#e8edf4") + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + lab(v) + "</text>";
+  for (const v of xt) g += '<text x="' + x(v).toFixed(1) + '" y="' + (height - 5) + '" text-anchor="' + (x(v) > W - 24 ? "end" : "middle") + '">' + lab(v) + "</text>";
+  el(host).innerHTML = '<svg viewBox="0 0 ' + W + " " + height + '" height="' + height + '" role="img" aria-label="' + NAMES[host] + '">' + g + body(x, y) + "</svg>";
+}
+
+// ---- one recording, worked out in short pieces so that the page stays awake
+const distance = (a) => ENGINE.blend(ENGINE.turnBy(a), now.Z).reduce((s, y) => s + ENGINE.unlike(y), 0);
+const degrees = (W) => (Math.atan2(W[0][1], W[0][0]) * 180 / Math.PI + 360) % 90;
+async function climb(Z, mine) {                       // ENGINE.fastica, with pauses
+  let W = ENGINE.unit(Z.length), steps = 0, turned = 1, t0 = performance.now();
+  while (turned > 1e-10 && steps < 100) {
+    const next = ENGINE.icaStep(Z, W);
+    turned = Math.max(...next.map((w, i) => 1 - Math.abs(w.reduce((s, v, j) => s + v * W[i][j], 0))));
+    W = next; steps++;
+    if (performance.now() - t0 > 30) { await pause(); t0 = performance.now(); if (mine !== demo.run) return null; }
+  }
+  return { W, steps };
+}
+async function solve() {
+  const mine = ++demo.run, c = { ...SCENES[demo.key], delay: demo.late, take: demo.take };
+  stopSound();
+  const S = c.sounds.map((name) => ENGINE.level(ENGINE.SOUNDS[name](c.take)));
+  const { X, parts } = ENGINE.scene(c), { V, Z } = ENGINE.whiten(X);
+  now = { c, S, X, parts, V, Z, few: Z.map((z) => z.filter((_, t) => t % 20 === 0)), best: ENGINE.bestPossible(parts), curve: null, ica: null, split: null, echo: null, trail: "" };
+  demo.turn = 0;
+  renderClips(); renderTurn(); renderStats();
+  await pause();
+  const f = await climb(Z, mine);
+  if (!f || mine !== demo.run) return;
+  now.ica = { ...f, U: ENGINE.times(f.W, V) };
+  if (c.mics === 2) now.at = demo.turn = degrees(f.W);
+  renderClips(); renderTurn(); renderStats();
+  if (c.mics === 2) {                                 // the height at each turn
+    const curve = [];
+    for (let a = 0; a <= 90; a += 2) {
+      curve.push([a, distance(a)]);
+      if (a % 6 === 0) { await pause(); if (mine !== demo.run) return; }
+    }
+    now.curve = curve;
+    renderTurn();
+  }
+  await pause();
+  const half = [];
+  for (const from of [0, N / 2]) {
+    const w = ENGINE.whiten(X.map((x) => x.subarray(from, from + N / 2))), g = await climb(w.Z, mine);
+    if (!g || mine !== demo.run) return;
+    half.push(ENGINE.times(g.W, w.V));
+  }
+  now.split = ENGINE.disagree(half[0], half[1], X);
+  await pause();
+  if (mine !== demo.run) return;
+  now.echo = ENGINE.echo(ENGINE.blend(now.ica.W, Z));
+  renderStats();
+}
+
+function clip(group, name, x, share, caption) {
+  const b = document.createElement("button"), total = share.reduce((a, v) => a + v, 0);
+  b.type = "button"; b.className = "clip"; b.setAttribute("aria-label", "Play " + name + ". " + caption.replace(/<[^>]+>/g, ""));
+  b.innerHTML = '<span class="cname">' + name + "</span>" + wave(x) +
+    '<span class="bar">' + share.map((v, j) => '<i style="width:' + (100 * v / total).toFixed(2) + "%;background:" + LOOKS[now.c.sounds[j]][1] + '"></i>').join("") + "</span>" +
+    '<span class="cap">' + caption + "</span>";
+  b.addEventListener("click", () => play(x, b));
+  group.appendChild(b);
+}
+function renderClips() {
+  const c = now.c, host = el("clips"), I = ENGINE.unit(c.mics);
+  host.innerHTML = "";
+  const column = (title) => { const d = document.createElement("div"); d.className = "ccol"; d.innerHTML = '<p class="ptitle">' + title + "</p>"; host.appendChild(d); return d; };
+  const hidden = column("The sounds (hidden)");
+  c.sounds.forEach((name, j) => clip(hidden, LOOKS[name][0], now.S[j], c.sounds.map((_, k) => (k === j ? 1 : 0)), "what we want back"));
+  const mics = column("What the microphones hear"), lm = ENGINE.leak(I, now.parts), pm = ENGINE.shares(I, now.parts);
+  now.X.forEach((x, i) => clip(mics, "microphone " + (i + 1), x, pm[i], "<b>" + wrong(lm.each[i]) + "</b> wrong sound"));
+  const answer = (title, U) => {
+    const d = column(title);
+    if (!U) { d.insertAdjacentHTML("beforeend", '<p class="note">working&hellip;</p>'); return; }
+    const l = ENGINE.leak(U, now.parts), p = ENGINE.shares(U, now.parts), Y = ENGINE.blend(U, now.X);
+    // listed next to the sound each output mostly holds; the method cannot know that
+    l.own.map((j, i) => [j, i]).sort((a, b) => a[0] - b[0]).forEach(([j, i]) => clip(d, LOOKS[c.sounds[j]][0] + "?", Y[i], p[i], "<b>" + wrong(l.each[i]) + "</b> wrong sound"));
+  };
+  answer("PCA&rsquo;s answer", now.V);
+  answer("ICA&rsquo;s answer", now.ica && now.ica.U);
+  el("legend").innerHTML = "<span>Bar under each clip, share of power:</span>" + c.sounds.map((name) => '<span><i class="band" style="background:' + LOOKS[name][1] + '"></i>' + LOOKS[name][0] + "</span>").join("");
+  document.querySelectorAll("#chips button").forEach((b, i) => b.setAttribute("aria-pressed", String(PRESETS[i][1] === demo.key && PRESETS[i][2] === demo.late)));
+  el("sLate").value = demo.late;
+  sayLate();
+  el("bTake").disabled = !c.sounds.some((s) => s.startsWith("hiss"));
+}
+function sayLate() { const d = +el("sLate").value; el("oLate").textContent = d + (d === 1 ? " sample, " : " samples, ") + (d * AIR / RATE).toFixed(d && d < 3 ? 1 : 0) + " cm"; }
+function renderStats() {
+  const l = now.ica && ENGINE.leak(now.ica.U, now.parts), least = l && ENGINE.average(l.own.map((j) => now.best[j])), dots = "&hellip;";
+  el("stats").innerHTML = [
+    [l ? wrong(l.mean) : dots, "ICA&rsquo;s average leak" + (l ? ", after " + now.ica.steps + " steps" : "")],
+    [l ? (least < 1e-6 ? "0%" : wrong(least)) : dots, "the least any fixed weights could leave (from the hidden answer)"],
+    [now.split === null ? dots : pct(now.split, now.split < 0.01 ? 2 : 1), "check 1: how much the two halves of the recording disagree"],
+    [now.echo === null ? dots : now.echo.toFixed(3), "check 2: strongest link between two outputs when one is shifted"]
+  ].map(([a, b]) => "<div><b>" + a + "</b><span>" + b + "</span></div>").join("");
+  el("verdict").innerHTML = now.echo === null ? pill("mid", "working") + " Un-mixing&hellip;"
+    : now.echo > 0.03 ? pill("bad", "wrong model") + " " + (now.split < 0.01 ? "The halves agree, so ICA is sure of itself. But the" : "The") + " outputs are still linked when one is shifted, so they are not separate sounds."
+    : demo.key === "two" ? pill("bad", "luck") + " Nothing here is less Gaussian than anything else, so the turn is an accident of this recording. Draw new noise and watch the leak jump."
+    : l.mean < 0.01 ? pill("good", "un-mixed") + " The bars under ICA&rsquo;s clips have one colour. PCA&rsquo;s clips still hold more than one sound."
+    : pill("bad", "still mixed") + " " + wrong(l.mean) + " of the wrong sound is left.";
+}
+function renderTurn() {
+  const flat = now.c.mics === 2;
+  el("turnBody").style.display = flat ? "" : "none"; el("turnNote").style.display = flat ? "none" : "";
+  if (!flat) return;
+  const W = ENGINE.turnBy(demo.turn), [[a, b], [c, d]] = W, [p, q] = now.few;
+  const side = 4.5 * (Math.max(240, el("pCloud").clientWidth || 520) - 48) / 222;      // the same scale both ways, so that round looks round
+  plot("pCloud", 250, [-side, side], [-4.5, 4.5], [-8, -6, -4, -2, 0, 2, 4, 6, 8].filter((v) => Math.abs(v) < side), [-4, -2, 0, 2, 4], (X, Y) => {
+    let dots = "";
+    for (let t = 0; t < p.length; t++) { const u = a * p[t] + b * q[t], v = c * p[t] + d * q[t]; if (Math.abs(u) < side && Math.abs(v) < 4.5) dots += "M" + X(u).toFixed(1) + " " + Y(v).toFixed(1) + "h.01"; }
+    return '<path d="' + dots + '" stroke="#9333ea" stroke-opacity=".45" stroke-width="2.6" stroke-linecap="round" fill="none"/>';
+  });
+  const far = distance(demo.turn), lk = ENGINE.leak(ENGINE.times(W, now.V), now.parts);
+  const top = Math.max(0.1, ...(now.curve || []).map((r) => r[1])) * 1.12;
+  plot("pCurve", 250, [0, 90], [0, top], [0, 15, 30, 45, 60, 75, 90], [0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14].filter((v) => v < top), (X, Y) => {
+    const mark = (v, name, colour) => '<line x1="' + X(v) + '" x2="' + X(v) + '" y1="' + Y(top) + '" y2="' + Y(0) + '" stroke="' + colour + '" stroke-dasharray="4 4"/><text x="' + (X(v) + (v > 75 ? -4 : 4)) + '" y="' + (Y(top) + 9) + '" text-anchor="' + (v > 75 ? "end" : "start") + '" style="fill:' + colour + ';font-weight:700">' + name + "</text>";
+    return (now.curve ? '<path d="M' + now.curve.map((r) => X(r[0]).toFixed(1) + " " + Y(r[1]).toFixed(1)).join("L") + '" fill="none" stroke="#9333ea" stroke-width="2"/>' : "") +
+      mark(0, "PCA", "#b45309") + (now.ica ? mark(now.at, "ICA", "#15803d") : "") +
+      '<circle cx="' + X(demo.turn) + '" cy="' + Y(Math.min(far, top)) + '" r="6" fill="#0f172a" stroke="#fff" stroke-width="2"/>';
+  });
+  el("sTurn").value = demo.turn; el("oTurn").textContent = demo.turn.toFixed(1) + "°";
+  el("probe").innerHTML = "<b>Turn " + demo.turn.toFixed(1) + "&deg;</b> &middot; output 1 is " + wrong(lk.each[0]) + " wrong, output 2 is " + wrong(lk.each[1]) + " wrong &middot; distance from a Gaussian " + far.toFixed(4) + now.trail;
+}
+
+PRESETS.forEach(([name, key, late]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = name;
+  b.addEventListener("click", () => { Object.assign(demo, { key, late, take: SCENES[key].take || 0 }); solve(); });
+  el("chips").appendChild(b);
+});
+el("sLate").addEventListener("input", sayLate);
+el("sLate").addEventListener("change", () => { demo.late = +el("sLate").value; solve(); });
+el("bTake").addEventListener("click", () => { demo.take++; solve(); });
+let walking = 0;
+const turnTo = (v) => { walking++; stopSound(); demo.turn = v; now.trail = ""; renderTurn(); };
+el("sTurn").addEventListener("input", () => turnTo(+el("sTurn").value));
+el("bPca").addEventListener("click", () => turnTo(0));
+el("bClimb").addEventListener("click", async () => {
+  if (!now.ica) return;
+  turnTo(0);
+  const me = walking, rec = now;
+  if (calm) { demo.turn = now.at; renderTurn(); return; }
+  let W = ENGINE.unit(2);
+  for (let s = 1; s <= rec.ica.steps; s++) {
+    await pause(700);
+    if (me !== walking || rec !== now) return;
+    W = ENGINE.icaStep(rec.Z, W);
+    demo.turn = degrees(W);
+    now.trail = " &middot; step " + s + " of " + rec.ica.steps;
+    renderTurn();
+  }
+});
+for (const [id, i] of [["bOut1", 0], ["bOut2", 1]]) el(id).addEventListener("click", () => play(ENGINE.blend([ENGINE.turnBy(demo.turn)[i]], now.Z)[0], el(id)));
+let lastW = 0;
+window.addEventListener("resize", () => { const w = el("pCloud").clientWidth; if (w && w !== lastW) { lastW = w; renderTurn(); } });
+solve();
+
+// ================================================================ TABLES
+// Every measurement is a short job. Jobs run in slices of about 40 ms, so the
+// demo stays responsive while the recordings are worked out.
+const jobs = [];
+const { DELAYS, SIZES, BELLS, RUNS, REPEATS, PUBLISHED, lateBy } = ENGINE;
+const NAME = { duo: "two sounds, two microphones", trio: "three sounds, three microphones", one: "a string and a pure noise", two: "two pure noises", crowd: "three sounds, two microphones", late: "two sounds, one sample late" };
+const ORDER = ["duo", "trio", "one", "two", "crowd", "late"];
+for (const k of ORDER) for (const f of ["labScene", "labHalves", "labEcho"]) jobs.push(() => { ENGINE[f](SCENES[k]); });
+jobs.push(() => {
+  const least = (r) => (r.best < 1e-6 ? "0%" : pct(r.best));
+  table("tScenes", ["situation", "nearest microphone", "PCA", "ICA", "least possible", ""], ORDER.map((k) => {
+    const r = ENGINE.labScene(SCENES[k]);
+    return { cls: k === "duo" ? "here" : "", cells: [NAME[k], pct(r.mic), pct(r.pca), wrong(r.ica), least(r), r.ica < 0.01 ? pill("good", "solved") : pill("bad", "not solved")] };
+  }));
+  table("tChecks", ["situation", "leak (needs the answer)", "halves disagree", "shifted link", "what the two checks say"], ORDER.map((k) => {
+    const r = ENGINE.labScene(SCENES[k]), h = ENGINE.labHalves(SCENES[k]), e = ENGINE.labEcho(SCENES[k]);
+    return { cells: [NAME[k], wrong(r.ica), pct(h, h < 0.01 ? 2 : 1), e.toFixed(3), h > 0.01 ? pill("bad", "unstable") : e > 0.03 ? pill("bad", "stable, still linked") : pill("good", "stable, unrelated")] };
+  }));
+  const share = (k, name) => {
+    const s = ENGINE.scene(SCENES[k]), r = ENGINE.labScene(SCENES[k]), P = ENGINE.shares(ENGINE.unmix(s.X).U, s.parts);
+    return r.own.map((j, i) => [j, i]).sort((a, b) => a[0] - b[0]).map(([j, i]) => ({ cls: k === "crowd" ? "here" : "", cells: [name + ", " + ["string", "bass", "shaker"][j] + " output", ...P[i].map(wrong), wrong(r.each[i])] }));
+  };
+  table("tCrowd", ["output", "string", "bass", "shaker", "leak"], [...share("crowd", "two microphones"), ...share("trio", "three microphones")]);
+});
+for (const d of DELAYS) jobs.push(() => { ENGINE.labScene(lateBy(d)); });
+jobs.push(() => table("tDelay", ["far microphone late by", "extra distance", "nearest microphone", "PCA", "ICA", "least possible"], DELAYS.map((d) => {
+  const r = ENGINE.labScene(lateBy(d));
+  return { cls: d === 1 ? "here" : "", cells: [d + (d === 1 ? " sample" : " samples"), (d * AIR / RATE).toFixed(d && d < 3 ? 1 : 0) + " cm", pct(r.mic), pct(r.pca), wrong(r.ica), r.best < 1e-6 ? "0%" : pct(r.best)] };
+})));
+jobs.push(() => { ENGINE.labMixes(); });
+jobs.push(() => { ENGINE.labClimb(); });
+jobs.push(() => {
+  const M = ENGINE.MIX, K = ENGINE.labKurtosis(), C = ENGINE.labClimb(), D = ENGINE.labScene(SCENES.duo), P = ENGINE.shares(ENGINE.unit(2), ENGINE.scene(SCENES.duo).parts);
+  table("tMix", ["", "string arrives at", "bass arrives at", "leak"], [0, 1].map((i) => ({ cells: ["microphone " + (i + 1), M[i][0].toFixed(2), M[i][1].toFixed(2), pct(P[i][1 - i])] })));
+  table("tPca", ["", "average leak"], [
+    { cells: ["this mix, nearest microphone", pct(D.mic)] }, { cls: "here", cells: ["this mix, PCA", pct(D.pca)] }, { cells: ["this mix, ICA", wrong(D.ica)] },
+    { cells: ["20,000 random mixes, PCA", pct(ENGINE.labMixes())] }, { cells: ["a random turn, exact", pct(ENGINE.RANDOM_TURN)] }, { cells: ["right-angle mix, unequal loudness, PCA", pct(ENGINE.labRightAngle(), 2)] }
+  ]);
+  table("tWhite", ["", "power of signal 1", "power of signal 2", "correlation", "leak"], [["microphones", K.before, D.mic], ["after whitening (PCA)", K.after, D.pca], ["after ICA&rsquo;s turn", K.after, D.ica]].map(([name, c, l], i) => ({ cls: i === 2 ? "here" : "", cells: [name, c[0][0].toFixed(2), c[1][1].toFixed(2), fx(c[0][1] / Math.sqrt(c[0][0] * c[1][1]), 2), wrong(l)] })));
+  table("tKurt", ["signal", "kurtosis", "by the rule"], [
+    { cells: ["plucked string", fx(K.sounds[0], 2), "&ndash;"] }, { cells: ["buzzing bass", fx(K.sounds[1], 2), "&ndash;"] },
+    { cls: "here", cells: ["microphone 1", fx(K.mix[0].got, 2), fx(K.mix[0].rule, 2)] }, { cls: "here", cells: ["microphone 2", fx(K.mix[1].got, 2), fx(K.mix[1].rule, 2)] },
+    { cells: ["pure noise (a true Gaussian has 0)", fx(K.hiss, 2), "&ndash;"] }
+  ]);
+  table("tClimb", ["step", "turn", "distance from a Gaussian", "leak"], C.map((r, i) => ({ cls: i === C.length - 1 ? "here" : "", cells: [i ? i : "0 (PCA)", r.turn.toFixed(2) + "&deg;", r.far.toFixed(4), wrong(r.leak)] })));
+});
+for (let p = 0; p < REPEATS / 5; p++) jobs.push(() => { ENGINE.repeatPart(p); });
+jobs.push(() => {
+  const R = ENGINE.labRepeat();
+  table("tKinds", ["what came out, in order", "times"], Object.entries(R.kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ cells: [k, v] })));
+});
+const spread = (pair, n, o, runs) => { for (let p = 0; p * ENGINE.PER(n) < runs; p++) jobs.push(() => { ENGINE.worldsPart(pair, n, o, p); }); };
+for (const n of SIZES) spread(["flat", "spiky"], n, {}, 200);
+jobs.push(() => {
+  const V = ENGINE.formula(["flat", "spiky"]);
+  table("tSizes", ["samples", "leak, measured", "by the formula"], SIZES.map((n) => ({ cls: n === 1000 ? "here" : "", cells: [big(n), pct(ENGINE.labSize(n).mean, n < 300 ? 1 : 3), pct(V / n, n < 300 ? 1 : 3)] })));
+});
+for (const n of [100, 500]) for (const pair of BELLS) spread(pair, n, {}, RUNS[n]);
+for (let p = 0; p < 10; p++) jobs.push(() => { ENGINE.colourPart(p); });
+jobs.push(() => {
+  const C = ENGINE.labColour(), names = ["flat and spiky", "Gaussian and spiky", "two Gaussians"];
+  table("tBell", ["two signals", "method", "leak, 100 samples", "leak, 500 samples", "leak, 1,000 samples"], [
+    ...BELLS.map((pair, i) => ({ cls: i === 2 ? "here" : "", cells: [names[i], "FastICA", pct(ENGINE.labBell(pair, 100).mean, 0), pct(ENGINE.labBell(pair, 500).mean, i < 2 ? 2 : 0), "&ndash;"] })),
+    { cells: ["anything", "a random turn, exact", pct(ENGINE.RANDOM_TURN), pct(ENGINE.RANDOM_TURN), pct(ENGINE.RANDOM_TURN)] },
+    { cells: ["slow and fast Gaussian", "FastICA", "&ndash;", "&ndash;", pct(C.shape, 0)] }, { cells: ["slow and fast Gaussian", "AMUSE, uses time", "&ndash;", "&ndash;", pct(C.time, 2)] }
+  ]);
+});
+for (const kind of ["flat", "spiky"]) for (const cube of [0, 1]) {
+  spread([kind, kind], 1000, cube ? { cube: true } : {}, 1000);
+  jobs.push(() => { ENGINE.labPaper(kind, cube); });
+}
+jobs.push(() => table("tPaper", ["signals", "version", "published", "mine"], ["flat", "spiky"].flatMap((kind) => [0, 1].map((cube) => ({
+  cells: [kind === "flat" ? "two flat (uniform)" : "two spiky (Laplace)", cube ? "cube" : "tanh", PUBLISHED[kind][cube].toFixed(1) + " dB", ENGINE.decibels(ENGINE.labPaper(kind, cube).mean).toFixed(1) + " dB"]
+})))));
+
+// ================================================================ BUILD
+const cut = (g, n) => String(g).split("\n").map((l, i) => (i ? l.slice(Math.min(n, l.search(/\S|$/))) : l)).join("\n");
+const src = (...fns) => fns.map((g) => cut(g, 2)).join("\n\n");
+el("codeSounds").textContent = src(ENGINE.normals, ENGINE.level) + "\n\n// a buzzing bass, and pure noise\nconst buzz = " + cut(ENGINE.SOUNDS.buzz, 4) + ";\nconst hiss = " + cut(ENGINE.SOUNDS.hiss, 4) + ";";
+el("codeRecord").textContent = src(ENGINE.record);
+el("codeEigen").textContent = src(ENGINE.covariance, ENGINE.eigen);
+el("codeWhiten").textContent = src(ENGINE.whiten);
+el("codeStep").textContent = src(ENGINE.icaStep, ENGINE.evenOut);
+el("codeUnmix").textContent = src(ENGINE.fastica, ENGINE.unmix);
+el("codeLeak").textContent = src(ENGINE.shares, ENGINE.leak, ENGINE.bestPossible);
+el("codeChecks").textContent = src(ENGINE.halves, ENGINE.disagree, ENGINE.echo);
+
+// ================================================================ SELF-CHECK
+const ready = {};
+jobs.push(() => { ENGINE.facts(); });
+// the peak of the curve by brute force: every degree, then closing in on the best
+const thin = (Z) => Z.map((z) => z.filter((_, t) => t % 4 === 0)), farAt = (a, Z) => ENGINE.blend(ENGINE.turnBy(a), Z).reduce((s, y) => s + ENGINE.unlike(y), 0);
+jobs.push(() => { const s = ENGINE.scene(SCENES.duo); ready.duo = { ...s, ...ENGINE.unmix(s.X) }; ready.few = thin(ready.duo.Z); ready.far = []; });
+for (let k = 0; k < 9; k++) jobs.push(() => { for (let a = 10 * k; a < 10 * k + 10; a++) ready.far.push([farAt(a, ready.few), a]); });
+for (let k = 0; k < 8; k++) jobs.push(() => {
+  const r = ready;
+  if (!k) { const a = r.far.reduce((p, q) => (q[0] > p[0] ? q : p))[1]; r.lo = a - 1; r.hi = a + 1; }
+  for (let i = 0; i < 3; i++) { const g = (r.hi - r.lo) * 0.381966, a = r.lo + g, b = r.hi - g; if (farAt(a, r.duo.Z) > farAt(b, r.duo.Z)) r.hi = b; else r.lo = a; }
+});
+ready.round = [];
+for (let k = 0; k < 6; k++) jobs.push(() => { const Z = ENGINE.whiten(ENGINE.scene(SCENES.two).X).Z; for (let a = 15 * k; a < 15 * k + 15; a += 5) ready.round.push(farAt(a, Z)); });
+jobs.push(() => selfCheckPanel((t) => {
+  const near = (a, b, tol) => Math.abs(a - b) <= tol, S = (k) => ENGINE.labScene(SCENES[k]), H = (k) => ENGINE.labHalves(SCENES[k]), O = (k) => ENGINE.labEcho(SCENES[k]);
+  const { X, parts, V, Z, W, U } = ready.duo, K = ENGINE.labKurtosis(), R = ENGINE.labRepeat(), T = ENGINE.labColour(), dB = (kind, cube) => ENGINE.decibels(ENGINE.labPaper(kind, cube).mean);
+  const identity = (C) => C.every((r, i) => r.every((v, j) => near(v, i === j ? 1 : 0, 1e-9)));
+
+  // ---- sounds and mixing
+  const raw = Object.keys(ENGINE.SOUNDS).map((k) => ENGINE.level(ENGINE.SOUNDS[k]())), C = ENGINE.covariance(raw);
+  t("every sound has power 1, and no two of them are linked by more than chance", C.every((r, i) => r.every((v, j) => (i === j ? near(v, 1, 1e-9) : Math.abs(v) < 0.02))), "largest correlation " + Math.max(...C.flatMap((r, i) => r.filter((_, j) => j !== i).map(Math.abs))).toFixed(3));
+  t("the sawtooth has the kurtosis of a flat distribution, &minus;6/5, and the noise has about 0", near(K.sounds[1], -1.2, 0.001) && near(K.hiss, 0, 0.082), fx(K.sounds[1], 4) + " and " + fx(K.hiss, 3));
+  const A = ENGINE.MIX;
+  t("a microphone is the weighted sum of the sounds", [0, 1].every((i) => [0, 777, 31999].every((k) => near(X[i][k], A[i][0] * raw[0][k] + A[i][1] * raw[1][k], 1e-12))), "checked at three instants");
+  const mic = ENGINE.leak(ENGINE.unit(2), parts).each;
+  t("the leak of a bare microphone is b&sup2; / (a&sup2; + b&sup2;)", near(mic[0], 0.49 / 1.49, 1e-9) && near(mic[1], 0.2025 / 1.2025, 1e-9), mic.map((v) => pct(v, 2)).join(" and "));
+  t("the kurtosis of a mixture follows the fourth-power rule", K.mix.every((m) => near(m.got, m.rule, 0.03)), K.mix.map((m) => fx(m.got, 3) + " against " + fx(m.rule, 3)).join(", "));
+
+  // ---- whitening and PCA
+  t("after whitening both outputs have power 1 and correlation 0", identity(ENGINE.covariance(Z)));
+  t("and they still do after any turn, so correlation cannot find the right one", [10, 33, 71].every((a) => identity(ENGINE.covariance(ENGINE.blend(ENGINE.turnBy(a), Z)))), "turns of 10, 33 and 71 degrees");
+  t("PCA is worse here than the nearest microphone", S("duo").pca > S("duo").mic, pct(S("duo").pca) + " against " + pct(S("duo").mic));
+  let turns = 0;
+  for (let i = 0; i < 3600; i++) { const a = (i + 0.5) * Math.PI / 7200; turns += Math.min(Math.sin(a) ** 2, Math.cos(a) ** 2) / 3600; }
+  t("a random turn leaves 1/2 &minus; 1/&pi; on average", near(turns, ENGINE.RANDOM_TURN, 1e-6), pct(turns, 3));
+  t("PCA on 20,000 random mixes does no better than that", near(ENGINE.labMixes(), ENGINE.RANDOM_TURN, 0.005), pct(ENGINE.labMixes(), 2));
+  t("HONEST CONTROL: PCA does un-mix sounds that arrive at right angles and unequal loudness", ENGINE.labRightAngle() < 0.001, pct(ENGINE.labRightAngle(), 3) + " left");
+
+  // ---- FastICA
+  const at = degrees(W), top = (ready.lo + ready.hi) / 2;
+  t("FastICA stops at the peak that a brute-force search finds", near(at, top, 0.01), at.toFixed(4) + "&deg; against " + top.toFixed(4) + "&deg;");
+  t("one more step does not turn it any further", ENGINE.icaStep(Z, W).every((w, i) => near(Math.abs(w[0] * W[i][0] + w[1] * W[i][1]), 1, 1e-9)));
+  t("the recipe is the turn times the whitening", U.every((u, i) => u.every((v, j) => near(v, W[i][0] * V[0][j] + W[i][1] * V[1][j], 1e-12))));
+  t("200 random mixes and random starts all end with the same leak", R.runs === 200 && R.high - R.low < 1e-7, pct(R.low, 5) + " to " + pct(R.high, 5));
+  t("all eight orders and signs appear", Object.keys(R.kinds).length === 8, Object.values(R.kinds).join(", ") + " times");
+  t("swapping or flipping the outputs does not change the leak", near(ENGINE.leak([U[1].map((v) => -3 * v), U[0]], parts).mean, ENGINE.leak(U, parts).mean, 1e-15));
+  t("three sounds with three microphones come apart", S("trio").ica < 0.0005, wrong(S("trio").ica) + " left, in " + S("trio").steps + " steps");
+
+  // ---- Gaussian sounds
+  t("one pure noise does no harm", S("one").ica < 0.0005, wrong(S("one").ica) + " left");
+  t("two pure noises leave what a random turn leaves, with 100 samples and with 500", [100, 500].every((n) => { const b = ENGINE.labBell(BELLS[2], n); return near(b.mean, ENGINE.RANDOM_TURN, 4 * 0.154 / Math.sqrt(b.runs)); }), [100, 500].map((n) => pct(ENGINE.labBell(BELLS[2], n).mean)).join(" and "));
+  const hill = farAt(degrees(W), Z), plain = Math.max(...ready.round);
+  t("because every turn of two pure noises is almost equally Gaussian", ready.round.length === 18 && plain < 0.06 * hill, "highest of 18 turns " + plain.toFixed(4) + ", against a peak of " + hill.toFixed(4) + " for the string and the bass");
+  t("HONEST CONTROL: two Gaussian noises of different speed do come apart if you use time", T.time < 0.005 && T.shape > 0.05, pct(T.time, 2) + " with AMUSE, " + pct(T.shape) + " with FastICA");
+
+  // ---- how much data
+  const V2 = ENGINE.formula(["flat", "spiky"]), ratio = (n) => ENGINE.labSize(n).mean * n / V2;
+  t("from 100 samples on, the leak follows the published formula", SIZES.slice(1).every((n) => near(ratio(n), 1, 0.3)), SIZES.slice(1).map((n) => ratio(n).toFixed(2)).join(", ") + " times the formula");
+  t("HONEST LIMIT: at 30 samples the formula is far too optimistic", ratio(30) > 1.5, pct(ENGINE.labSize(30).mean) + " measured, " + pct(V2 / 30) + " promised");
+  t("the formula gives the published 32.3 and 29.0 dB", near(ENGINE.decibels(ENGINE.formula(["flat", "flat"]) / 1000), 32.3, 0.06) && near(ENGINE.decibels(ENGINE.formula(["spiky", "spiky"]) / 1000), 29, 0.06));
+  t("my FastICA reproduces four published figures", ["flat", "spiky"].every((kind) => [0, 1].every((c) => near(dB(kind, c), PUBLISHED[kind][c], 0.8))), ["flat", "spiky"].flatMap((kind) => [0, 1].map((c) => dB(kind, c).toFixed(1) + " for " + PUBLISHED[kind][c].toFixed(1))).join(", ") + " dB");
+
+  // ---- where the model is wrong
+  t("with a microphone missing, ICA is close to the best any weights can do, and never better", S("crowd").ica >= S("crowd").best && S("crowd").ica - S("crowd").best < 0.005, pct(S("crowd").ica, 2) + " against " + pct(S("crowd").best, 2));
+  t("one sample of delay multiplies the leak by more than 1,000", S("late").ica > 1000 * S("duo").ica, wrong(S("duo").ica) + " to " + wrong(S("late").ica));
+  t("and no fixed weights could avoid most of it", S("late").best > 0.09 && S("late").best < S("late").ica, pct(S("late").best) + " at best");
+  t("check 1 catches the two pure noises", H("two") > 0.01 && ["duo", "one", "trio"].every((k) => H(k) < 0.001), pct(H("two")) + " disagreement");
+  t("HONEST LIMIT: check 1 is fooled by the delay and by the missing microphone", H("late") < 0.001 && H("crowd") < 0.001, pct(H("late"), 2) + " and " + pct(H("crowd"), 2));
+  t("check 2 catches those two and misses the noises", O("late") > 0.03 && O("crowd") > 0.03 && ["duo", "one", "trio", "two"].every((k) => O(k) < 0.02), ["late", "crowd", "two"].map((k) => O(k).toFixed(3)).join(", "));
+
+  // ---- housekeeping
+  const again = ENGINE.SOUNDS.hiss(1), other = ENGINE.SOUNDS.hiss(2);
+  t("the same seed gives the same noise, and another draw gives another", ENGINE.SOUNDS.hiss(1).every((v, i) => v === again[i]) && again.some((v, i) => v !== other[i]));
+  const F = ENGINE.facts(), spans = [...document.querySelectorAll("[data-m]")], off = spans.filter((e) => e.textContent !== F[e.dataset.m]);
+  t("every number quoted in the text matches this run", spans.length > 60 && off.length === 0,
+    spans.length + " quoted numbers" + (off.length ? "; off: " + off.map((e) => e.dataset.m + " " + e.textContent + " vs " + F[e.dataset.m]).join(", ") : ""));
+}));
+
+const total = jobs.length;
+(function next() {
+  const t0 = performance.now();
+  while (jobs.length && performance.now() - t0 < 40) jobs.shift()();
+  if (!jobs.length) return;
+  el("selftest").innerHTML = '<p class="note" style="margin:0">Running the measurements, ' + (total - jobs.length) + " of " + total + " done&hellip;</p>";
+  setTimeout(next, 0);
+})();
+</script>
+</body>
+</html>
